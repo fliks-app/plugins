@@ -141,6 +141,12 @@ jobs:
             cargo clippy --manifest-path "$p/Cargo.toml" --target wasm32-wasip2 --all-targets -- -D warnings
             cargo build --manifest-path "$p/Cargo.toml" --release --target wasm32-wasip2
           done
+      # Their tests load the release component, also of the plugins this change leaves out.
+      - run: |
+          for p in $(grep -l wasm32-wasip2 plugins/*/tests/*.rs | xargs -n1 dirname | xargs -n1 dirname | sort -u); do
+            case " $PLUGINS " in *" $p "*) continue ;; esac
+            cargo build --manifest-path "$p/Cargo.toml" --release --target wasm32-wasip2
+          done
       - run: cargo test --workspace
       - run: |
           for p in $PLUGINS; do cargo xtask package "$p" --max-mib 12 --out dist; done
