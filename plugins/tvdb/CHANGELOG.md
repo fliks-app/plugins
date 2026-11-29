@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/fliks-app/plugins/compare/tvdb-v1.0.2...tvdb-v1.1.0) (2026-11-29)
+
+
+### Features
+
+* **tmdb,tvdb:** emit certifications on the work record ([#235](https://github.com/fliks-app/plugins/issues/235)) ([a99086e](https://github.com/fliks-app/plugins/commit/a99086ef8fcdd5c2765fb7344adcb3185bb5b88c))
+
 ## [1.0.2](https://github.com/fliks-app/plugins/compare/tvdb-v1.0.1...tvdb-v1.0.2) (2026-11-22)
 
 
