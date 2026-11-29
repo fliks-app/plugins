@@ -28,7 +28,7 @@
       "burst": 2,
       "paths": [{ "prefix": "/search", "ratePerSec": 0.033, "burst": 1 }]
     },
-    "snapshotTtlSecs": { "work": 604800 },
+    "snapshotTtlSecs": { "work": 604800, "find-by": 86400 },
     "imageHosts": ["m.media-amazon.com", "images.gr-assets.com"]
   },
   "ui": {
