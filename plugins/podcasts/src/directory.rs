@@ -41,6 +41,7 @@ fn show(v: &Value) -> Option<Show> {
         artwork: text("artworkUrl600").map(str::to_owned),
         language: None,
         feed_url: feed_url.to_owned(),
+        episode_count: v["trackCount"].as_u64().and_then(|n| u32::try_from(n).ok()),
     })
 }
 

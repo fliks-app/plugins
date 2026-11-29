@@ -1,7 +1,8 @@
 //! The release picker routes (search and grab of an episode) and the OPML import and export.
+use crate::acquire::Grab;
 use crate::acquire::{self, SOURCE_ID, Wanted};
 use crate::feed::NS;
-use crate::{Grab, SOURCE, episode_unit, opml, publish, read_feed};
+use crate::{SOURCE, opml, publish, read_feed, report};
 use direct_source::host;
 use fliks_plugin_sdk::bindings::fliks::plugin::types::{
     AcquisitionEvent, CandidatesQuery, Family, Grabbed, Target,
@@ -110,6 +111,7 @@ fn grab(r: &Request) -> Result<Response, String> {
         title: title.clone(),
         group: unit.as_ref().and_then(|u| u.group),
         number: unit.as_ref().and_then(|u| u.number),
+        auto: body["method"].as_str() == Some("auto"),
     };
     let payload = serde_json::to_value(&g).map_err(|e| e.to_string())?;
     if let Err(e) = host::schedule(&format!("{SOURCE}:{media}:{}", g.item_id), &payload) {
@@ -118,15 +120,17 @@ fn grab(r: &Request) -> Result<Response, String> {
     publish(AcquisitionEvent::Grabbed(Grabbed {
         media_id: media,
         family: Family::Audio,
-        unit: episode_unit(g.group, g.number),
+        unit: g.unit(),
     }));
+    acquire::track(host::data_root(), &g);
+    report(None);
     Ok(Response::json(
         200,
         &json!({ "mediaId": media, "sourceTitle": title }),
     ))
 }
 
-/// The monitored shows, read as the core's acquisition candidates of this source.
+/// The followed shows: the want-less targets of the acquisition candidates (`plugins.md` rule 82).
 fn export(_: &Request) -> Result<Response, String> {
     let mut shows = vec![];
     let mut cursor = None;
@@ -141,7 +145,7 @@ fn export(_: &Request) -> Result<Response, String> {
         })
         .map_err(|e| e.message)?;
         for t in &page.items {
-            if let Some(url) = feed_of(t) {
+            if let (true, Some(url)) = (t.scope.is_empty(), feed_of(t)) {
                 shows.push((t.title.clone(), url.to_owned()));
             }
         }

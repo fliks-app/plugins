@@ -5,18 +5,19 @@ acquisition source, so a followed show is kept up to date by the core's normal s
 
 **Metadata provider.** It answers the `fliks.podcasts:feed` namespace for the `podcast` kind. The feed URL
 is the identity of a show. `search` takes a name, looked up in the iTunes Search API (public, no key), or a
-feed URL, read directly. `work` is the show (`title`, `author`, `description`, `artwork`, `language`,
-`feedUrl`) and `children` is its episodes (`guid`, `title`, `publishedAt`, `durationSeconds`,
+feed URL, read directly. `work` and each hit are the show (`externalId`, `title`, `author`, `description`,
+`artwork`, `language`, `feedUrl`, `episodeCount`, `mediaType`; the URLs only when https) and `children` is its episodes (`guid`, `title`, `publishedAt`, `durationSeconds`,
 `enclosureUrl`, `number` when the feed numbers them). Only audio enclosures are listed.
 
 **Acquisition source.** It offers one source, *Podcasts*, for the `podcast` kind (scope
 `acquisition:candidates`). The search of an episode answers its enclosure as the only release; the episode
 is matched by title, then air date, then number. A grab schedules the download of the enclosure through the
-host's guarded HTTP client (episodes up to 192 MiB, redirects followed) and hands the file to the library
-(`library.ingest`, scope `ingest:write`); the host retries a failed call. The release picker also lists the
+host's guarded HTTP client (episodes up to 192 MiB, redirects followed) and hands the file, named after the
+episode title, to the library (`library.ingest`, scope `ingest:write`), which pairs it to the episode. The
+transfer under way is stated with `queue.set`; the host retries a failed call. The release picker also lists the
 latest 20 episodes of a show.
 
-**OPML.** `GET /opml` exports the monitored shows, `POST /opml` imports an OPML document (at most 500
+**OPML.** `GET /opml` exports the followed shows (the want-less targets of the acquisition candidates), `POST /opml` imports an OPML document (at most 500
 feeds): each feed becomes a podcast media. The routes are guarded by the `podcasts` permission of the plugin
 (`read` to export, `create` to import). When several libraries accept podcasts, set the library id in the
 plugin's settings page.

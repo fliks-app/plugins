@@ -18,6 +18,7 @@ pub struct Show {
     pub artwork: Option<String>,
     pub language: Option<String>,
     pub feed_url: String,
+    pub episode_count: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -96,7 +97,7 @@ fn rss_episode(i: &Node) -> Option<Episode> {
     }
     Some(Episode {
         guid: i.text_of("guid").unwrap_or_else(|| url.clone()),
-        title: i.text_of("title").unwrap_or_default(),
+        title: i.text_of("title").unwrap_or_else(|| "Untitled".into()),
         published_at: i.text_of("pubDate").and_then(|d| date(&d)),
         duration_seconds: i.text_of("itunes:duration").and_then(|d| duration(&d)),
         number: i.text_of("itunes:episode").and_then(|n| n.parse().ok()),
@@ -120,7 +121,7 @@ fn atom_episode(e: &Node) -> Option<Episode> {
         .and_then(|l| http_url(l.attr("href")?));
     Some(Episode {
         guid: e.text_of("id").unwrap_or_else(|| url.clone()),
-        title: e.text_of("title").unwrap_or_default(),
+        title: e.text_of("title").unwrap_or_else(|| "Untitled".into()),
         published_at: e
             .text_of("published")
             .or_else(|| e.text_of("updated"))
@@ -149,6 +150,7 @@ fn rss_show(c: &Node, feed_url: &str) -> Show {
             .and_then(|u| http_url(&u)),
         language: language(c.text_of("language")),
         feed_url: feed_url.to_owned(),
+        episode_count: None,
     }
 }
 
@@ -163,13 +165,14 @@ fn atom_show(f: &Node, feed_url: &str) -> Show {
             .and_then(|u| http_url(&u)),
         language: language(f.attr("xml:lang").map(str::to_owned)),
         feed_url: feed_url.to_owned(),
+        episode_count: None,
     }
 }
 
 /// The show and its audio episodes; a feed with neither a channel nor entries is refused.
 pub fn parse(body: &str, feed_url: &str) -> Result<Feed, String> {
     let root = xml::parse(body)?;
-    let (show, mut episodes) = match root.name.as_str() {
+    let (mut show, mut episodes) = match root.name.as_str() {
         "rss" => {
             let c = root.kid("channel").ok_or("the feed has no channel")?;
             (
@@ -187,36 +190,53 @@ pub fn parse(body: &str, feed_url: &str) -> Result<Feed, String> {
         return Err("the feed has no title".into());
     }
     episodes.truncate(MAX_ITEMS);
+    show.episode_count = u32::try_from(episodes.len()).ok();
     Ok(Feed { show, episodes })
 }
 
+/// A record without its null keys: the host reads an optional key as absent, never as null.
+fn compact(v: Value) -> Value {
+    match v {
+        Value::Object(m) => Value::Object(m.into_iter().filter(|(_, v)| !v.is_null()).collect()),
+        v => v,
+    }
+}
+
+fn https(u: Option<&str>) -> Option<&str> {
+    u.filter(|u| u.starts_with("https://"))
+}
+
 impl Show {
-    /// The work record of the plan's wire contract; `overview` is the key the host merges the text from.
+    /// The show as a `search` hit and as the `work` record (`provider-plugins.md` rule 64).
     pub fn record(&self) -> Value {
-        json!({
-            "title": self.title,
+        compact(json!({
+            "externalId": self.feed_url,
+            "title": self.title.chars().take(500).collect::<String>(),
             "author": self.author,
             "description": self.description,
-            "overview": self.description,
-            "artwork": self.artwork,
+            "artwork": https(self.artwork.as_deref()),
             "language": self.language,
-            "feedUrl": self.feed_url,
-            "externalId": self.feed_url,
-            "ids": { NS: self.feed_url },
-        })
+            "feedUrl": https(Some(&self.feed_url)),
+            "episodeCount": self.episode_count,
+            "mediaType": "podcast",
+        }))
     }
 }
 
 impl Episode {
-    pub fn record(&self) -> Value {
-        json!({
+    /// One `children` object (rule 65); none when the feed gave no date or an unusable guid, which
+    /// the host would drop.
+    pub fn record(&self) -> Option<Value> {
+        let guid_ok = !self.guid.is_empty() && self.guid.len() <= 2048;
+        let published = self.published_at.as_deref().filter(|_| guid_ok)?;
+        Some(compact(json!({
             "guid": self.guid,
             "title": self.title,
-            "publishedAt": self.published_at,
-            "durationSeconds": self.duration_seconds,
-            "enclosureUrl": self.enclosure_url,
+            "publishedAt": published,
+            "durationSeconds": self.duration_seconds.filter(|d| (1..=604_800).contains(d)),
+            "enclosureUrl": https(Some(&self.enclosure_url)),
             "number": self.number,
-        })
+        })))
     }
 
     pub fn extension(&self) -> &'static str {
@@ -295,10 +315,19 @@ mod tests {
         let f = parse(RSS, "https://example.test/feed.xml").unwrap();
         let r = f.show.record();
         assert_eq!(r["feedUrl"], "https://example.test/feed.xml");
-        assert_eq!(r["ids"][NS], "https://example.test/feed.xml");
-        assert_eq!(
-            f.episodes[0].record()["enclosureUrl"],
-            f.episodes[0].enclosure_url
-        );
+        assert_eq!(r["externalId"], "https://example.test/feed.xml");
+        assert_eq!(r["mediaType"], "podcast");
+        assert_eq!(r["episodeCount"], 2);
+        assert!(r.get("ids").is_none() && r.get("overview").is_none());
+        let e = f.episodes[0].record().unwrap();
+        assert_eq!(e["enclosureUrl"], f.episodes[0].enclosure_url);
+        let http = Show {
+            feed_url: "http://a.test/f".into(),
+            artwork: Some("http://a.test/a.jpg".into()),
+            ..f.show
+        };
+        let r = http.record();
+        assert_eq!(r["externalId"], "http://a.test/f");
+        assert!(r.get("feedUrl").is_none() && r.get("artwork").is_none());
     }
 }

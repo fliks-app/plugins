@@ -9,19 +9,19 @@ mod opml;
 mod routes;
 mod xml;
 
+use acquire::Grab;
 use direct_source::host::{self, Ingest};
 use direct_source::net::Live;
 use direct_source::{Fail, flow};
 use feed::NS;
 use fliks_plugin_sdk::bindings::fliks::plugin::types::{
-    AcquisitionEvent, Failed, Family, Imported, Source, UnitRef,
+    AcquisitionEvent, Failed, Family, Imported, QueueState, Source,
 };
 use fliks_plugin_sdk::{ExternalId, HttpRequest, HttpResponse, Plugin};
 use fliks_plugin_sdk_provider::{
     Lang, MetadataProvider, ProviderError, SearchQuery, export_provider,
 };
 use provider_common::http::upstream;
-use serde::{Deserialize, Serialize};
 
 const KIND: &str = "podcast";
 const SOURCE: &str = "grab";
@@ -61,31 +61,17 @@ fn read_feed(url: &str) -> Result<feed::Feed, ProviderError> {
     fetch::feed(&feed_client(), host::data_root(), url)
 }
 
-fn episode_unit(group: Option<u32>, number: Option<f64>) -> Option<UnitRef> {
-    number.map(|_| UnitRef {
-        group,
-        number,
-        end_number: None,
-        label: None,
-        absolute: None,
-    })
-}
-
-/// One scheduled grab: the enclosure to download and the unit it fills.
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Grab {
-    media_id: u32,
-    item_id: u32,
-    url: String,
-    title: String,
-    group: Option<u32>,
-    number: Option<f64>,
-}
-
-fn publish(ev: AcquisitionEvent) {
+pub fn publish(ev: AcquisitionEvent) {
     if let Err(e) = fliks_plugin_sdk::host::events_publish(&[ev]) {
         fliks_plugin_sdk::warn!("event not published: {}", e.message);
+    }
+}
+
+/// States every transfer under way to the core, `ended` closing as it says.
+pub fn report(ended: Option<(&Grab, QueueState)>) {
+    let entries = acquire::snapshot(host::data_root(), ended);
+    if let Err(e) = fliks_plugin_sdk::host::queue_set(&entries) {
+        fliks_plugin_sdk::warn!("queue not published: {}", e.message);
     }
 }
 
@@ -93,7 +79,8 @@ fn run(g: &Grab) -> Result<(), Fail> {
     let root = host::data_root();
     let dir = acquire::dir(g.media_id, g.item_id);
     let ext = feed::extension(&g.url);
-    let name = acquire::fetch(&file_client(), root, &dir, &g.url, ext)?;
+    let file = acquire::file_name(&g.title, ext);
+    let name = acquire::fetch(&file_client(), root, &dir, &file, &g.url)?;
     let req = Ingest {
         media: g.media_id,
         family: Family::Audio,
@@ -104,7 +91,7 @@ fn run(g: &Grab) -> Result<(), Fail> {
     publish(AcquisitionEvent::Imported(Imported {
         media_id: g.media_id,
         family: Family::Audio,
-        unit: episode_unit(g.group, g.number),
+        unit: g.unit(),
         quality: ext.to_uppercase(),
         source_title: g.title.clone(),
     }));
@@ -131,12 +118,22 @@ impl Plugin for Podcasts {
             fliks_plugin_sdk::warn!("scheduled call dropped: unreadable payload");
             return Ok(());
         };
+        acquire::track(host::data_root(), &g);
         let r = run(&g);
         let last = match &r {
             Err(Fail::Drop(_)) => true,
             Err(Fail::Retry(_)) => attempt >= flow::LAST_ATTEMPT,
             Ok(()) => false,
         };
+        if last || r.is_ok() {
+            acquire::untrack(host::data_root(), &g);
+            let state = if r.is_ok() {
+                QueueState::Imported
+            } else {
+                QueueState::Failed
+            };
+            report(Some((&g, state)));
+        }
         if let (true, Err(e)) = (last, &r) {
             publish(AcquisitionEvent::Failed(Failed {
                 media_id: g.media_id,
@@ -211,7 +208,7 @@ impl MetadataProvider for Podcasts {
         let items: Vec<_> = read_feed(&id.value)?
             .episodes
             .iter()
-            .map(feed::Episode::record)
+            .filter_map(feed::Episode::record)
             .collect();
         serde_json::to_string(&items).map_err(|e| upstream(None, e.to_string()))
     }
