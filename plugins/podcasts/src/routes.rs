@@ -106,7 +106,12 @@ fn grab(r: &Request) -> Result<Response, String> {
     let unit = t.scope.first().map(|u| u.ref_.clone());
     let g = Grab {
         media_id: media,
-        item_id: item.unwrap_or(0),
+        item_id: t
+            .scope
+            .first()
+            .and_then(|u| u.item_id)
+            .or(item)
+            .unwrap_or(0),
         url: url.to_owned(),
         title: title.clone(),
         group: unit.as_ref().and_then(|u| u.group),

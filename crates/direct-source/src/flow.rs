@@ -73,6 +73,7 @@ mod tests {
             family: Family::Audio,
             language: None,
             label: "L",
+            item: None,
         }
     }
 

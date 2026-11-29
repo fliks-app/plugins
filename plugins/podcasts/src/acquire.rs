@@ -196,6 +196,26 @@ pub fn untrack(root: &Path, g: &Grab) {
     let _ = std::fs::remove_file(root.join(marker(g)));
 }
 
+/// Drops the markers a day old: a call that died without ending leaves one behind.
+pub fn sweep(root: &Path) {
+    let day = std::time::Duration::from_secs(24 * 3600);
+    for f in std::fs::read_dir(root.join("queue"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let old = f
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > day);
+        if old {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+}
+
 /// The snapshot to state: every transfer under way, then `ended` once with its closing state.
 pub fn snapshot(root: &Path, ended: Option<(&Grab, QueueState)>) -> Vec<QueueEntry> {
     let mut out: Vec<QueueEntry> = std::fs::read_dir(root.join("queue"))
@@ -245,6 +265,32 @@ mod tests {
         );
         assert_eq!(pick(&f, &w(None, None, Some(2.0))).unwrap().guid, "ep-2");
         assert!(pick(&f, &w(Some("nope"), Some("2020-01-01"), Some(9.0))).is_none());
+    }
+
+    #[test]
+    fn a_day_old_marker_is_swept() {
+        let d = tempfile::tempdir().unwrap();
+        let g = Grab {
+            media_id: 1,
+            item_id: 1,
+            url: "https://a.test/x.mp3".into(),
+            title: "T".into(),
+            group: None,
+            number: None,
+            auto: false,
+        };
+        track(d.path(), &g);
+        sweep(d.path());
+        assert_eq!(snapshot(d.path(), None).len(), 1);
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600);
+        std::fs::File::options()
+            .write(true)
+            .open(d.path().join(marker(&g)))
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        sweep(d.path());
+        assert!(snapshot(d.path(), None).is_empty());
     }
 
     #[test]

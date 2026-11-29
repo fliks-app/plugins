@@ -53,6 +53,8 @@ pub struct Ingest {
     pub family: Family,
     pub language: Option<String>,
     pub label: &'static str,
+    /// The episode or track the files belong to, when the source knows it.
+    pub item: Option<u32>,
 }
 
 /// Hands `paths` (guest paths under `/data`) to the library and lets the host remove them.
@@ -65,6 +67,7 @@ pub fn ingest(req: &Ingest, paths: Vec<String>) -> Result<(), Fail> {
         transfer: TransferMode::Move,
         fallback_quality: None,
         source_label: req.label.to_owned(),
+        item_id: req.item,
     })
     .map_err(classify)?;
     fliks_plugin_sdk::info!(

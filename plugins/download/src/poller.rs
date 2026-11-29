@@ -1057,6 +1057,7 @@ fn process_one(h: &HistoryRow, t: &Torrent, client: &DownloadClientRow) -> R<()>
             transfer: TransferMode::Link,
             fallback_quality: None,
             source_label: h.source_title.clone(),
+            item_id: None,
         }) {
             Ok(r) => r,
             Err(e) if family != base && !Error::from(e.clone()).is_unknown_outcome() => {

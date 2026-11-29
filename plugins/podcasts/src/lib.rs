@@ -86,6 +86,7 @@ fn run(g: &Grab) -> Result<(), Fail> {
         family: Family::Audio,
         language: None,
         label: "Podcasts",
+        item: (g.item_id != 0).then_some(g.item_id),
     };
     flow::conclude(&flow::Host, root, &dir, &req, &[name])?;
     publish(AcquisitionEvent::Imported(Imported {
@@ -102,6 +103,7 @@ struct Podcasts;
 
 impl Plugin for Podcasts {
     fn start() -> Result<(), String> {
+        acquire::sweep(host::data_root());
         let sources = [Source {
             id: acquire::SOURCE_ID.into(),
             name: acquire::SOURCE_NAME.into(),

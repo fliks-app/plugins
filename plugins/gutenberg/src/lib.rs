@@ -61,6 +61,7 @@ fn add_book(p: &Payload) -> Result<(), Fail> {
         family: Family::Text,
         language: p.language.clone(),
         label: "Project Gutenberg",
+        item: None,
     };
     flow::conclude(
         &flow::Host,
