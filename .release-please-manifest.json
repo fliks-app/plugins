@@ -20,5 +20,6 @@
   "plugins/trakt": "0.1.0",
   "plugins/simkl": "0.1.0",
   "plugins/mdblist": "0.1.0",
-  "plugins/bookinfo": "0.1.0"
+  "plugins/bookinfo": "0.1.0",
+  "plugins/podcasts": "0.1.0"
 }

@@ -1,0 +1,5 @@
+{"resultCount":3,"results":[
+ {"collectionName":"The Show","artistName":"Someone","feedUrl":"https://example.test/feed.xml","artworkUrl600":"https://example.test/600.jpg"},
+ {"collectionName":"No feed","artistName":"X"},
+ {"collectionName":"Odd scheme","feedUrl":"ftp://example.test/feed"}
+]}

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="fr">
+  <title>Atom Show</title>
+  <author><name>Autrice</name></author>
+  <entry>
+    <id>tag:example.test,2026:1</id>
+    <title>Un</title>
+    <published>2026-01-05T11:00:00+01:00</published>
+    <link rel="alternate" href="https://example.test/un"/>
+    <link rel="enclosure" href="https://example.test/un.mp3" type="audio/mpeg" length="10"/>
+  </entry>
+  <entry><id>x</id><title>No audio</title></entry>
+</feed>

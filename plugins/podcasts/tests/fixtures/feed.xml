@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>The Show</title>
+    <language>en-us</language>
+    <description>A show about things.</description>
+    <itunes:author>Someone</itunes:author>
+    <itunes:image href="https://example.test/art.jpg"/>
+    <item>
+      <title>Second &amp; last</title>
+      <guid isPermaLink="false">ep-2</guid>
+      <pubDate>Mon, 02 Mar 2026 08:00:00 GMT</pubDate>
+      <itunes:duration>1:02:03</itunes:duration>
+      <itunes:episode>2</itunes:episode>
+      <link>https://example.test/2</link>
+      <enclosure url="https://example.test/2.mp3?x=1" length="1234" type="audio/mpeg"/>
+    </item>
+    <item>
+      <title>Video cut</title>
+      <guid>ep-v</guid>
+      <enclosure url="https://example.test/v.mp4" length="9" type="video/mp4"/>
+    </item>
+    <item>
+      <title>First</title>
+      <pubDate>Sun, 01 Feb 2026 08:00:00 +0000</pubDate>
+      <enclosure url="https://example.test/1.m4a" type="audio/x-m4a"/>
+    </item>
+  </channel>
+</rss>
