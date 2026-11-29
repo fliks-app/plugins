@@ -5,6 +5,7 @@
  "poster_path": "/s1.jpg",
  "episodes": [
   {
+   "id": 5001,
    "episode_number": 1,
    "name": "Episode 1",
    "overview": "",

@@ -1,6 +1,6 @@
 //! TheTVDB v4 requests and response mapping, over an `Http` that answers parsed JSON.
 use crate::map::{
-    arr, get, image, js_parse_int, nn, or, pluck, put, score, str_lower_or, text, year_of,
+    arr, get, id_pair, image, js_parse_int, nn, or, pluck, put, score, str_lower_or, text, year_of,
 };
 use fliks_plugin_sdk_provider::ProviderError;
 use provider_common::certification::certifications;
@@ -262,6 +262,7 @@ impl<H: Http> Tvdb<H> {
                             "airDate": nn(ep, "aired"),
                             "runtime": nn(ep, "runtime"),
                             "stillUrl": image(ep, "image"),
+                            "externalIds": id_pair("tvdb", ep),
                         })
                     })
                     .collect();

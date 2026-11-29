@@ -10,6 +10,14 @@ pub fn nn(v: &Value, k: &str) -> Value {
     get(v, k).clone()
 }
 
+/// `[{provider, value}]` from the numeric id `v.id`; empty when absent.
+pub fn id_pair(provider: &str, v: &Value) -> Value {
+    match get(v, "id").as_i64() {
+        Some(id) => json!([{"provider": provider, "value": id.to_string()}]),
+        None => json!([]),
+    }
+}
+
 /// `v.k ?? default`.
 pub fn or(v: &Value, k: &str, default: Value) -> Value {
     match get(v, k) {
