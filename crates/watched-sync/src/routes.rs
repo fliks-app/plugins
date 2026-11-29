@@ -24,7 +24,7 @@ fn base<S: Service>() -> Router {
     )
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
@@ -95,7 +95,9 @@ fn device_poll<S: Service>(r: &Request) -> R<Response> {
 
 fn key_start<S: Service>(r: &Request) -> R<Response> {
     let user = user(r)?;
-    let body: Value = r.json().map_err(|e| e.to_string())?;
+    let Ok(body) = r.json::<Value>() else {
+        return Ok(bad(400, "the body is not valid JSON"));
+    };
     let Some(key) = body["apiKey"]
         .as_str()
         .map(str::trim)

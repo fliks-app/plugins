@@ -1,18 +1,26 @@
-//! Simkl AUTH V1 PIN flow and the sync endpoints (https://api.simkl.org).
+//! Simkl AUTH V2 device flow and the sync endpoints (https://api.simkl.org).
 use fliks_plugin_sdk::bindings::wasi::http::types::Method;
-use fliks_plugin_sdk::{ExternalId, host, time};
+use fliks_plugin_sdk::{ExternalId, host, rt, time};
 use serde_json::{Value, json};
-use std::time::Duration;
-use watched_sync::http::{Call, send};
-use watched_sync::{Device, Poll, Pulled, R, Service, WatchPlay};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use watched_sync::http::{Call, Reply, send};
+use watched_sync::{Device, Poll, R, Service, Sink, UNAUTHORIZED, WatchPlay};
 
 const API: &str = "https://api.simkl.com";
 const APP: &str = concat!("app-name=fliks&app-version=", env!("CARGO_PKG_VERSION"));
+const UA: &str = concat!("Fliks-Simkl/", env!("CARGO_PKG_VERSION"));
 /// 10 GET/s and 1 POST/s are the documented limits.
 const GET_GAP: Duration = Duration::from_millis(150);
 const POST_GAP: Duration = Duration::from_millis(1100);
+/// `400 RATE_LIMIT` is the per-user write lock, held while the previous write runs.
+const WRITE_LOCK_WAIT: Duration = Duration::from_secs(5);
+const DAY_MS: i64 = 86_400_000;
+const DEVICE_INTERVAL: u32 = 5;
+const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 /// Watchlist statuses that can hold watched episodes.
 const SHOW_STATUSES: [&str; 4] = ["watching", "completed", "hold", "dropped"];
+/// One pull page per show status, then the completed movies.
+const PULL_STEPS: usize = SHOW_STATUSES.len() + 1;
 
 pub struct Simkl;
 
@@ -55,7 +63,7 @@ fn call(
     query: &str,
     token: Option<&str>,
     body: Option<&Value>,
-) -> R<watched_sync::http::Reply> {
+) -> R<Reply> {
     let client = client_id()?;
     let mut headers = vec![("simkl-api-key", client.clone())];
     if let Some(t) = token {
@@ -63,14 +71,49 @@ fn call(
     }
     let gap = if body.is_some() { POST_GAP } else { GET_GAP };
     let u = url(path, query, &client);
+    let mut r = send_call(&method, &u, &headers, body, gap)?;
+    if is_write_lock(&r) {
+        rt::block_on(rt::sleep(WRITE_LOCK_WAIT));
+        r = send_call(&method, &u, &headers, body, gap)?;
+    }
+    Ok(r)
+}
+
+fn send_call(
+    method: &Method,
+    u: &str,
+    headers: &[(&str, String)],
+    body: Option<&Value>,
+    gap: Duration,
+) -> R<Reply> {
     send(
         &Call {
-            method,
-            url: &u,
-            headers: &headers,
+            method: method.clone(),
+            url: u,
+            headers,
             body,
+            user_agent: UA,
         },
         gap,
+    )
+}
+
+fn is_write_lock(r: &Reply) -> bool {
+    r.status == 400
+        && r.body["error"]
+            .as_str()
+            .is_some_and(|e| e.eq_ignore_ascii_case("rate_limit"))
+}
+
+/// A `/oauth2/*` POST; the body carries the client id, so there is no query string.
+fn oauth(path: &str, mut body: Value) -> R<Reply> {
+    body["client_id"] = client_id()?.into();
+    send_call(
+        &Method::Post,
+        &format!("{API}{path}"),
+        &[],
+        Some(&body),
+        Duration::ZERO,
     )
 }
 
@@ -88,37 +131,71 @@ fn fail(what: &str, status: u16, body: &Value) -> String {
     format!("simkl {what}: HTTP {status} {m}")
 }
 
+/// 401 means the token is dead (revoked or never valid): the user must link again.
+fn check(what: &str, r: &Reply) -> R<()> {
+    match r.status {
+        200..=299 => Ok(()),
+        401 => Err(UNAUTHORIZED.to_owned()),
+        s => Err(fail(what, s, &r.body)),
+    }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
 fn parse_device(body: &Value) -> R<Device> {
-    let user_code = body["user_code"]
-        .as_str()
-        .ok_or("simkl sent no PIN")?
-        .to_owned();
+    let text = |k: &str| body[k].as_str().map(str::to_owned);
     Ok(Device {
-        device_code: user_code.clone(),
-        user_code,
-        verification_url: body["verification_url"]
-            .as_str()
-            .or(body["verification_uri"].as_str())
-            .unwrap_or("https://simkl.com/pin")
-            .to_owned(),
-        interval: body["interval"].as_u64().map_or(5, |v| v as u32),
+        device_code: text("device_code").ok_or("simkl sent no device code")?,
+        user_code: text("user_code").ok_or("simkl sent no user code")?,
+        verification_url: text("verification_uri")
+            .unwrap_or_else(|| "https://simkl.com/pin".into()),
+        interval: body["interval"]
+            .as_u64()
+            .map_or(DEVICE_INTERVAL, |v| v as u32),
         expires_in: body["expires_in"].as_u64().map_or(900, |v| v as u32),
     })
 }
 
-fn parse_poll(body: &Value) -> Poll {
-    if body["result"] == "OK"
-        && let Some(t) = body["access_token"].as_str()
-    {
-        return Poll::Linked(json!({ "accessToken": t }));
-    }
-    let pending = body["message"]
+/// The credentials to store from a token response; the refresh token repeats on a refresh.
+fn auth_of(body: &Value, keep_refresh: Option<&str>) -> R<Value> {
+    let access = body["access_token"]
         .as_str()
-        .is_some_and(|m| m.to_lowercase().contains("pending"));
-    if pending {
-        Poll::Pending { interval: None }
-    } else {
-        Poll::Expired
+        .ok_or("simkl sent no access token")?;
+    let refresh = body["refresh_token"]
+        .as_str()
+        .or(keep_refresh)
+        .ok_or("simkl sent no refresh token")?;
+    let ttl = body["expires_in"].as_i64().unwrap_or(7 * 86_400);
+    Ok(json!({
+        "accessToken": access,
+        "refreshToken": refresh,
+        "expiresAt": now_ms() + ttl * 1000,
+    }))
+}
+
+/// RFC 8628 polling answers; `slow_down` asks for 5 s more than the current interval.
+fn parse_poll(status: u16, body: &Value) -> R<Poll> {
+    if (200..300).contains(&status) {
+        if !body["scope"]
+            .as_str()
+            .is_some_and(|s| s.contains("media:write"))
+        {
+            return Err("simkl granted read-only access".into());
+        }
+        return auth_of(body, None).map(Poll::Linked);
+    }
+    match body["error"].as_str() {
+        Some("authorization_pending") => Ok(Poll::Pending { interval: None }),
+        Some("slow_down") => Ok(Poll::Pending {
+            interval: Some(DEVICE_INTERVAL + 5),
+        }),
+        Some("expired_token") => Ok(Poll::Expired),
+        Some("access_denied") => Ok(Poll::Denied),
+        _ => Err(fail("device poll", status, body)),
     }
 }
 
@@ -224,7 +301,19 @@ fn push_body(plays: &[WatchPlay]) -> Value {
     for p in plays {
         let mut ids = serde_json::Map::new();
         for i in &p.ids {
-            ids.insert(i.provider.clone(), json!(i.value));
+            match i.provider.as_str() {
+                "tmdb" | "tvdb" => {
+                    let v = i
+                        .value
+                        .parse::<u64>()
+                        .map_or_else(|_| json!(i.value), |n| json!(n));
+                    ids.insert(i.provider.clone(), v);
+                }
+                "imdb" => {
+                    ids.insert("imdb".into(), json!(i.value));
+                }
+                _ => {}
+            }
         }
         if ids.is_empty() {
             continue;
@@ -242,11 +331,9 @@ fn push_body(plays: &[WatchPlay]) -> Value {
     json!({ "movies": movies, "shows": shows })
 }
 
-fn get_items(path: &str, query: &str, auth: &Value, what: &str) -> R<watched_sync::http::Reply> {
+fn get_items(path: &str, query: &str, auth: &Value, what: &str) -> R<Reply> {
     let r = call(Method::Get, path, query, Some(token(auth)?), None)?;
-    if !(200..300).contains(&r.status) {
-        return Err(fail(what, r.status, &r.body));
-    }
+    check(what, &r)?;
     Ok(r)
 }
 
@@ -261,16 +348,13 @@ fn shows_of(status: &str, since: &str, auth: &Value) -> R<Vec<WatchPlay>> {
         Some(token(auth)?),
         None,
     )?;
-    let r = match r.status {
-        200..=299 => r,
-        400 if r.body["error"] == "max_items" => get_items(
-            &path,
-            &format!("{base}&include_all_episodes=original"),
-            auth,
-            "shows",
-        )?,
-        s => return Err(fail("shows", s, &r.body)),
+    let r = if r.status == 400 && r.body["error"] == "max_items" {
+        let q = format!("{base}&include_all_episodes=original");
+        call(Method::Get, &path, &q, Some(token(auth)?), None)?
+    } else {
+        r
     };
+    check("shows", &r)?;
     Ok(episode_plays(&r.body))
 }
 
@@ -278,55 +362,92 @@ impl Service for Simkl {
     const NAME: &'static str = "simkl";
     const PUSH_BATCH: u32 = 100;
 
-    fn device_start() -> R<Device> {
-        let r = call(Method::Get, "/oauth/pin", "", None, None)?;
-        if r.status != 200 {
-            return Err(fail("pin", r.status, &r.body));
+    fn refresh(auth: &mut Value) -> R<bool> {
+        if auth["expiresAt"].as_i64().unwrap_or(0) - now_ms() > DAY_MS {
+            return Ok(false);
         }
+        let refresh = auth["refreshToken"]
+            .as_str()
+            .ok_or_else(|| UNAUTHORIZED.to_owned())?
+            .to_owned();
+        let r = oauth(
+            "/oauth2/token",
+            json!({ "grant_type": "refresh_token", "refresh_token": refresh }),
+        )?;
+        if r.body["error"] == "invalid_grant" {
+            return Err(UNAUTHORIZED.to_owned());
+        }
+        check("refresh", &r)?;
+        *auth = auth_of(&r.body, Some(&refresh))?;
+        Ok(true)
+    }
+
+    fn device_start() -> R<Device> {
+        let r = oauth(
+            "/oauth2/device",
+            json!({ "scope": "media:read media:write" }),
+        )?;
+        check("device", &r)?;
         parse_device(&r.body)
     }
 
     fn device_poll(device_code: &str) -> R<Poll> {
-        let r = call(
-            Method::Get,
-            &format!("/oauth/pin/{}", enc(device_code)),
-            "",
-            None,
-            None,
+        let r = oauth(
+            "/oauth2/token",
+            json!({ "grant_type": DEVICE_GRANT, "device_code": device_code }),
         )?;
-        if r.status != 200 {
-            return Err(fail("pin poll", r.status, &r.body));
-        }
-        Ok(parse_poll(&r.body))
+        parse_poll(r.status, &r.body)
     }
 
-    fn pull(auth: &Value, since: Option<&str>) -> R<Pulled> {
+    fn revoke(auth: &Value) -> R<()> {
+        let Some(t) = auth["refreshToken"]
+            .as_str()
+            .or(auth["accessToken"].as_str())
+        else {
+            return Ok(());
+        };
+        let r = oauth("/oauth2/revoke", json!({ "token": t }))?;
+        check("revoke", &r)
+    }
+
+    fn account(auth: &Value) -> R<Option<String>> {
+        let r = get_items("/users/settings", "", auth, "settings")?;
+        Ok(r.body["account"]["id"].as_i64().map(|id| id.to_string()))
+    }
+
+    fn pull(
+        auth: &Value,
+        since: Option<&str>,
+        resume: Option<&str>,
+        sink: &mut Sink,
+    ) -> R<Option<String>> {
         let act = get_items("/sync/activities", "", auth, "activities")?;
         let all = act.body["all"]
             .as_str()
             .ok_or("simkl activities without `all`")?
             .to_owned();
         if since == Some(all.as_str()) {
-            return Ok(Pulled {
-                plays: vec![],
-                cursor: None,
-            });
+            return Ok(None);
         }
         let from = since.map_or(String::new(), |s| format!("&date_from={}", enc(s)));
-        let movies = get_items(
-            "/sync/all-items/movies/completed",
-            &format!("extended=full{from}"),
-            auth,
-            "movies",
-        )?;
-        let mut plays = movie_plays(&movies.body);
-        for status in SHOW_STATUSES {
-            plays.extend(shows_of(status, &from, auth)?);
+        // The resume point is the number of steps already applied.
+        let first = resume.and_then(|r| r.parse::<usize>().ok()).unwrap_or(0);
+        for step in first..PULL_STEPS {
+            let plays = match SHOW_STATUSES.get(step) {
+                Some(status) => shows_of(status, &from, auth)?,
+                None => {
+                    let movies = get_items(
+                        "/sync/all-items/movies/completed",
+                        &format!("extended=full{from}"),
+                        auth,
+                        "movies",
+                    )?;
+                    movie_plays(&movies.body)
+                }
+            };
+            sink.apply(&plays, Some(&(step + 1).to_string()))?;
         }
-        Ok(Pulled {
-            plays,
-            cursor: Some(all),
-        })
+        Ok(Some(all))
     }
 
     fn push(auth: &Value, plays: &[WatchPlay]) -> R<()> {
@@ -343,10 +464,7 @@ impl Service for Simkl {
             Some(token(auth)?),
             Some(&body),
         )?;
-        if !(200..300).contains(&r.status) {
-            return Err(fail("history", r.status, &r.body));
-        }
-        Ok(())
+        check("history", &r)
     }
 }
 
@@ -373,24 +491,70 @@ mod tests {
     }
 
     #[test]
-    fn pin_start_and_poll() {
-        let d = parse_device(&j(r#"{"result":"OK","device_code":"DEVICE_CODE","user_code":"5G6JAH","verification_url":"https://simkl.com/pin","expires_in":900,"interval":5}"#)).unwrap();
+    fn device_start_and_poll() {
+        let d = parse_device(&j(r#"{"device_code":"DC","user_code":"BDWP-HQPK","verification_uri":"https://simkl.com/pin","expires_in":900,"interval":5}"#)).unwrap();
         assert_eq!(
             (d.device_code.as_str(), d.user_code.as_str(), d.interval),
-            ("5G6JAH", "5G6JAH", 5)
+            ("DC", "BDWP-HQPK", 5)
         );
+        let err = |e: &str| j(&format!(r#"{{"error":"{e}"}}"#));
         assert!(matches!(
-            parse_poll(&j(r#"{"result":"KO","message":"Authorization pending"}"#)),
-            Poll::Pending { .. }
+            parse_poll(400, &err("authorization_pending")),
+            Ok(Poll::Pending { interval: None })
         ));
         assert!(matches!(
-            parse_poll(&j(r#"{"result":"KO","message":"Wrong code"}"#)),
-            Poll::Expired
+            parse_poll(400, &err("slow_down")),
+            Ok(Poll::Pending { interval: Some(10) })
         ));
-        match parse_poll(&j(r#"{"result":"OK","access_token":"tok"}"#)) {
-            Poll::Linked(a) => assert_eq!(a["accessToken"], "tok"),
+        assert!(matches!(
+            parse_poll(400, &err("expired_token")),
+            Ok(Poll::Expired)
+        ));
+        assert!(matches!(
+            parse_poll(400, &err("access_denied")),
+            Ok(Poll::Denied)
+        ));
+        assert!(parse_poll(400, &err("invalid_client")).is_err());
+        let ok = j(
+            r#"{"access_token":"at","refresh_token":"rt","expires_in":604800,"scope":"media:read media:write"}"#,
+        );
+        match parse_poll(200, &ok) {
+            Ok(Poll::Linked(a)) => {
+                assert_eq!(
+                    (&a["accessToken"], &a["refreshToken"]),
+                    (&json!("at"), &json!("rt"))
+                );
+                assert!(a["expiresAt"].as_i64().unwrap() > now_ms() + 6 * DAY_MS);
+            }
             _ => panic!("not linked"),
         }
+        let read_only = j(r#"{"access_token":"at","refresh_token":"rt","scope":"media:read"}"#);
+        assert!(parse_poll(200, &read_only).is_err());
+    }
+
+    #[test]
+    fn refresh_keeps_the_refresh_token() {
+        let body = j(r#"{"access_token":"new","expires_in":604800}"#);
+        let a = auth_of(&body, Some("rt")).unwrap();
+        assert_eq!(
+            (&a["accessToken"], &a["refreshToken"]),
+            (&json!("new"), &json!("rt"))
+        );
+        assert!(auth_of(&body, None).is_err());
+    }
+
+    #[test]
+    fn status_handling() {
+        let reply = |status, body: &str| Reply {
+            status,
+            body: j(body),
+        };
+        assert_eq!(check("x", &reply(401, "{}")), Err(UNAUTHORIZED.to_owned()));
+        assert!(check("x", &reply(500, "{}")).is_err());
+        assert!(check("x", &reply(200, "{}")).is_ok());
+        assert!(is_write_lock(&reply(400, r#"{"error":"RATE_LIMIT"}"#)));
+        assert!(is_write_lock(&reply(400, r#"{"error":"rate_limit"}"#)));
+        assert!(!is_write_lock(&reply(429, r#"{"error":"rate_limit"}"#)));
     }
 
     #[test]
@@ -429,7 +593,7 @@ mod tests {
                 played_at_ms: 0,
             },
             WatchPlay {
-                ids: vec![id("tvdb", "9")],
+                ids: vec![id("tvdb", "9"), id("anidb", "7")],
                 season: Some(1),
                 episode: Some(2),
                 played_at_ms: 0,
@@ -443,7 +607,9 @@ mod tests {
         ];
         let b = push_body(&plays);
         assert_eq!(b["movies"].as_array().unwrap().len(), 1);
-        assert_eq!(b["movies"][0]["ids"]["tmdb"], "238");
+        assert_eq!(b["movies"][0]["ids"]["tmdb"], 238);
+        assert_eq!(b["shows"][0]["ids"]["tvdb"], 9);
+        assert!(b["shows"][0]["ids"]["anidb"].is_null());
         assert_eq!(b["shows"][0]["seasons"][0]["episodes"][0]["number"], 2);
         assert_eq!(
             b["shows"][0]["seasons"][0]["episodes"][0]["watched_at"],

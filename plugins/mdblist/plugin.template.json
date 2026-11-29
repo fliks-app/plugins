@@ -4,7 +4,7 @@
   "name": "MDBList",
   "fliks": ">=7.4.0 <8.0.0",
   "author": "Fliks",
-  "description": "Mirror each user's watched movies and episodes with MDBList.",
+  "description": "Mirror each user's watched movies and episodes with MDBList. Removals are not synced.",
   "license": "AGPL-3.0-or-later",
   "homepage": "https://mdblist.com",
   "logo": "logo.svg",
@@ -81,16 +81,16 @@
   },
   "i18n": {
     "en": {
-      "mdblist.description": "Mirror your watch history with MDBList, both ways.",
+      "mdblist.description": "Mirror your watch history with MDBList, both ways. Removals are not synced.",
       "mdblist.config.title": "MDBList",
-      "mdblist.config.description": "Paste your MDBList API key to mirror your watched movies and episodes with MDBList.",
+      "mdblist.config.description": "Paste your MDBList API key to mirror your watched movies and episodes with MDBList. Removals are not synced, and the daily request limit of your plan applies.",
       "mdblist.account.label": "MDBList",
       "mdblist.jobs.reconcile": "Sync watch history with MDBList"
     },
     "fr": {
-      "mdblist.description": "Synchronisez votre historique de visionnage avec MDBList, dans les deux sens.",
+      "mdblist.description": "Synchronisez votre historique de visionnage avec MDBList, dans les deux sens. Les suppressions ne sont pas synchronisées.",
       "mdblist.config.title": "MDBList",
-      "mdblist.config.description": "Collez votre clé d'API MDBList pour synchroniser vos films et épisodes vus avec MDBList.",
+      "mdblist.config.description": "Collez votre clé d'API MDBList pour synchroniser vos films et épisodes vus avec MDBList. Les suppressions ne sont pas synchronisées et la limite quotidienne de requêtes de votre offre s'applique.",
       "mdblist.account.label": "MDBList",
       "mdblist.jobs.reconcile": "Synchroniser l'historique avec MDBList"
     },

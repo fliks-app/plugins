@@ -4,17 +4,18 @@ use fliks_plugin_sdk::{ExternalId, host, warn};
 use serde_json::{Map, Value, json};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use watched_sync::http::{Call, send};
-use watched_sync::{Device, Poll, Pulled, R, Service, WatchPlay};
+use watched_sync::{Device, Poll, R, Service, Sink, UNAUTHORIZED, WatchPlay};
 
 const API: &str = "https://api.trakt.tv";
 const OAUTH: &str = "https://auth.trakt.tv/oauth";
 const REDIRECT_URI: &str = "urn:ietf:wg:oauth:2.0:oob";
-/// GET is limited to 1000 per 5 minutes, an authenticated POST to 1 per second.
-const GET_GAP: Duration = Duration::from_millis(350);
+/// An authenticated GET is limited to 500 per 5 minutes, a POST to 1 per second.
+const GET_GAP: Duration = Duration::from_millis(600);
 const POST_GAP: Duration = Duration::from_millis(1100);
 const REFRESH_BELOW_SECS: i64 = 86_400;
 const PAGE_LIMIT: u32 = 100;
-const MAX_PAGES: u32 = 500;
+const USER_AGENT: &str = concat!("Fliks-Trakt/", env!("CARGO_PKG_VERSION"));
+const DAY_SECS: i64 = 86_400;
 
 pub struct Trakt;
 
@@ -51,6 +52,7 @@ fn post(
             url,
             headers,
             body: Some(body),
+            user_agent: USER_AGENT,
         },
         gap,
     )
@@ -80,9 +82,13 @@ fn api_get(auth: &Value, path: &str) -> R<Value> {
             url: &url,
             headers: &headers,
             body: None,
+            user_agent: USER_AGENT,
         },
         GET_GAP,
     )?;
+    if r.status == 401 {
+        return Err(UNAUTHORIZED.to_owned());
+    }
     if !(200..300).contains(&r.status) {
         return Err(format!("trakt answered {} for {path}", r.status));
     }
@@ -132,6 +138,10 @@ impl Service for Trakt {
             "grant_type": "refresh_token",
         });
         let r = post(&format!("{OAUTH}/token"), &body, &[], Duration::ZERO)?;
+        // 400 is invalid_grant: the refresh token is spent or revoked.
+        if r.status == 401 || r.status == 400 {
+            return Err(UNAUTHORIZED.to_owned());
+        }
         if r.status != 200 {
             return Err(format!("token refresh answered {}", r.status));
         }
@@ -176,6 +186,11 @@ impl Service for Trakt {
         poll_status(r.status, &r.body)
     }
 
+    fn account(auth: &Value) -> R<Option<String>> {
+        let s = api_get(auth, "/users/settings")?;
+        Ok(s["user"]["ids"]["uuid"].as_str().map(str::to_owned))
+    }
+
     fn revoke(auth: &Value) -> R<()> {
         let (client_id, client_secret) = config()?;
         let body = json!({
@@ -184,43 +199,59 @@ impl Service for Trakt {
         post(&format!("{OAUTH}/revoke"), &body, &[], Duration::ZERO).map(|_| ())
     }
 
-    fn pull(auth: &Value, since: Option<&str>) -> R<Pulled> {
+    fn pull(
+        auth: &Value,
+        since: Option<&str>,
+        resume: Option<&str>,
+        sink: &mut Sink,
+    ) -> R<Option<String>> {
         let act = api_get(auth, "/sync/last_activities")?;
         let Some(latest) = latest_watch(&act) else {
-            return Ok(Pulled {
-                plays: vec![],
-                cursor: None,
-            });
+            return Ok(None);
         };
-        if since == Some(latest.as_str()) {
-            return Ok(Pulled {
-                plays: vec![],
-                cursor: None,
-            });
+        let today = now_secs() / DAY_SECS;
+        let (stamp, full_day) = parse_cursor(since);
+        // last_activities holds the time of the action, not the play date: a back-dated play
+        // is only found by a full pull, so one runs once a day.
+        let full = full_day.is_none_or(|d| today > d);
+        if !full && stamp == Some(latest.as_str()) {
+            return Ok(None);
         }
-        // The date part keeps whole days; the core ignores plays it already has.
-        let start = since
-            .and_then(|s| s.get(..10))
-            .map(|d| format!("&start_at={d}"))
-            .unwrap_or_default();
-        let mut plays = Vec::new();
+        let start = match (full, stamp) {
+            (false, Some(s)) => s.get(..10).map(|d| format!("&start_at={d}")),
+            _ => None,
+        }
+        .unwrap_or_default();
+        let (resume_kind, resume_at) = resume.and_then(|r| r.split_once(':')).unwrap_or(("", ""));
         for kind in ["movies", "episodes"] {
-            for page in 1..=MAX_PAGES {
-                let path = format!("/sync/history/{kind}?page={page}&limit={PAGE_LIMIT}{start}");
+            if resume_kind == "episodes" && kind == "movies" {
+                continue;
+            }
+            let end_at = if kind == resume_kind && !resume_at.is_empty() {
+                format!("&end_at={resume_at}")
+            } else {
+                String::new()
+            };
+            for page in 1.. {
+                let path =
+                    format!("/sync/history/{kind}?page={page}&limit={PAGE_LIMIT}{start}{end_at}");
                 let items = api_get(auth, &path)?;
                 let Some(items) = items.as_array().filter(|a| !a.is_empty()) else {
                     break;
                 };
-                plays.extend(items.iter().filter_map(play_of));
-                if page == MAX_PAGES {
-                    return Err("the Trakt history has too many pages for one run".into());
-                }
+                // Newest first: the oldest row bounds what is applied, and the overlap is a no-op.
+                let oldest = items.iter().filter_map(|i| i["watched_at"].as_str()).min();
+                let plays: Vec<WatchPlay> = items.iter().filter_map(play_of).collect();
+                let point = oldest.map(|o| format!("{kind}:{o}"));
+                sink.apply(&plays, point.as_deref())?;
             }
         }
-        Ok(Pulled {
-            plays,
-            cursor: Some(latest),
-        })
+        let day = if full {
+            today
+        } else {
+            full_day.unwrap_or(today)
+        };
+        Ok(Some(format!("{latest}|{day}")))
     }
 
     fn push(auth: &Value, plays: &[WatchPlay]) -> R<()> {
@@ -234,6 +265,9 @@ impl Service for Trakt {
             &api_headers(auth, &client_id),
             POST_GAP,
         )?;
+        if r.status == 401 {
+            return Err(UNAUTHORIZED.to_owned());
+        }
         if !(200..300).contains(&r.status) {
             return Err(format!("trakt answered {} for the history push", r.status));
         }
@@ -246,6 +280,15 @@ impl Service for Trakt {
             warn!("trakt could not match {missing} of the pushed plays");
         }
         Ok(())
+    }
+}
+
+/// `<last_activities stamp>|<unix day of the last full pull>`; an older bare stamp has no full pull.
+fn parse_cursor(c: Option<&str>) -> (Option<&str>, Option<i64>) {
+    let Some(c) = c else { return (None, None) };
+    match c.split_once('|') {
+        Some((s, d)) => (Some(s), d.parse().ok()),
+        None => (Some(c), None),
     }
 }
 
@@ -462,6 +505,19 @@ mod tests {
         assert!(matches!(poll_status(410, &Value::Null), Ok(Poll::Expired)));
         assert!(matches!(poll_status(418, &Value::Null), Ok(Poll::Denied)));
         assert!(poll_status(404, &Value::Null).is_err());
+    }
+
+    #[test]
+    fn parses_cursors() {
+        assert_eq!(parse_cursor(None), (None, None));
+        assert_eq!(
+            parse_cursor(Some("2025-01-01T00:00:00.000Z")),
+            (Some("2025-01-01T00:00:00.000Z"), None)
+        );
+        assert_eq!(
+            parse_cursor(Some("2025-01-01T00:00:00.000Z|20000")),
+            (Some("2025-01-01T00:00:00.000Z"), Some(20000))
+        );
     }
 
     #[test]

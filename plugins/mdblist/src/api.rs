@@ -4,17 +4,19 @@ use fliks_plugin_sdk::time::rfc3339;
 use serde_json::{Map, Value, json};
 use std::time::Duration;
 use watched_sync::http::{Call, send};
-use watched_sync::{Pulled, R, Service, WatchPlay};
+use watched_sync::{R, Service, Sink, UNAUTHORIZED, WatchPlay};
 
 const BASE: &str = "https://api.mdblist.com";
 const PAGE: u32 = 1000;
-/// Pages per media type and run; a history past 30 000 items fails loudly instead of syncing partly.
+/// Pages per run; a longer history resumes where it stopped on the next run.
 const MAX_PAGES: u32 = 30;
 /// Reads stay far under the 1 000 per 5 minutes cap; writes (300 per 5 minutes) get a full second.
 const READ_GAP: Duration = Duration::from_millis(250);
 const WRITE_GAP: Duration = Duration::from_secs(1);
 
 pub struct Mdblist;
+
+const UA: &str = concat!("Fliks-MDBList/", env!("CARGO_PKG_VERSION"));
 
 fn key(auth: &Value) -> R<&str> {
     auth["apiKey"]
@@ -31,6 +33,7 @@ fn call(method: Method, path: &str, key: &str, query: &str, body: Option<&Value>
             url: &url,
             headers: &[],
             body,
+            user_agent: UA,
         },
         gap,
     )?;
@@ -40,9 +43,73 @@ fn call(method: Method, path: &str, key: &str, query: &str, body: Option<&Value>
             "MDBList: {}",
             r.body["error"].as_str().unwrap_or("rate limited")
         )),
-        401 | 403 => Err("MDBList refused the API key".into()),
+        401 | 403 => Err(UNAUTHORIZED.to_owned()),
         s => Err(format!("MDBList answered {s}")),
     }
+}
+
+/// Where a pull stands: a listing (`/sync/watched`, movies then episodes) or the journal replay.
+/// `start` is the server time taken before the first read and becomes the next cursor.
+#[derive(Debug, PartialEq)]
+struct State {
+    full: bool,
+    kind: &'static str,
+    start: String,
+    cursor: String,
+}
+
+impl State {
+    fn encode(&self) -> String {
+        let mode = if self.full { "full" } else { "journal" };
+        format!("{mode}|{}|{}|{}", self.kind, self.start, self.cursor)
+    }
+
+    fn decode(s: &str) -> Option<State> {
+        let mut f = s.splitn(4, '|');
+        let full = match f.next()? {
+            "full" => true,
+            "journal" => false,
+            _ => return None,
+        };
+        let kind = match f.next()? {
+            "episode" => "episode",
+            _ => "movie",
+        };
+        Some(State {
+            full,
+            kind,
+            start: f.next()?.to_owned(),
+            cursor: f.next()?.to_owned(),
+        })
+    }
+
+    /// The state after a page, `None` once the whole listing was read.
+    fn next(&self, next_cursor: &str) -> Option<State> {
+        let (kind, cursor) = match (next_cursor.is_empty(), self.full, self.kind) {
+            (false, _, _) => (self.kind, next_cursor.to_owned()),
+            (true, true, "movie") => ("episode", String::new()),
+            (true, ..) => return None,
+        };
+        Some(State {
+            full: self.full,
+            kind,
+            start: self.start.clone(),
+            cursor,
+        })
+    }
+}
+
+/// The server clock, read before a listing so nothing done during it is missed by the next journal.
+fn server_time(k: &str) -> R<String> {
+    let body = call(Method::Get, "/sync/journal", k, "&limit=1", None)?;
+    body["server_time"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| "MDBList sent no server time".to_owned())
+}
+
+fn enc(s: &str) -> String {
+    s.replace('+', "%2B")
 }
 
 impl Service for Mdblist {
@@ -55,7 +122,7 @@ impl Service for Mdblist {
             return Err("This is not an MDBList API key".into());
         }
         call(Method::Get, "/user", k, "", None).map_err(|e| {
-            if e.contains("API key") {
+            if e == UNAUTHORIZED {
                 "MDBList does not accept this API key".to_owned()
             } else {
                 e
@@ -64,34 +131,82 @@ impl Service for Mdblist {
         Ok(json!({ "apiKey": k }))
     }
 
-    fn pull(auth: &Value, since: Option<&str>) -> R<Pulled> {
+    fn account(auth: &Value) -> R<Option<String>> {
+        let body = call(Method::Get, "/user", key(auth)?, "", None)?;
+        Ok(body["user_id"].as_u64().map(|n| n.to_string()))
+    }
+
+    fn pull(
+        auth: &Value,
+        since: Option<&str>,
+        resume: Option<&str>,
+        sink: &mut Sink,
+    ) -> R<Option<String>> {
         let k = key(auth)?;
-        let mut plays = Vec::new();
-        for kind in ["movie", "episode"] {
-            let mut cursor = String::new();
-            for page in 0.. {
-                if page == MAX_PAGES {
-                    return Err("MDBList history is too long for one run".into());
+        let mut st = match (resume.and_then(State::decode), since) {
+            (Some(s), _) => s,
+            (None, Some(_)) => State {
+                full: false,
+                kind: "movie",
+                start: String::new(),
+                cursor: String::new(),
+            },
+            (None, None) => State {
+                full: true,
+                kind: "movie",
+                start: server_time(k)?,
+                cursor: String::new(),
+            },
+        };
+        for _ in 0..MAX_PAGES {
+            let body = if st.full {
+                let q = format!("&mediatype={}&limit={PAGE}&cursor={}", st.kind, st.cursor);
+                call(Method::Get, "/sync/watched", k, &q, None)?
+            } else {
+                let mut q = format!("&limit={PAGE}");
+                match (st.cursor.is_empty(), since) {
+                    (false, _) => q.push_str(&format!("&cursor={}", st.cursor)),
+                    (true, Some(s)) => q.push_str(&format!("&since={}", enc(s))),
+                    (true, None) => {}
                 }
-                let mut q = format!("&mediatype={kind}&limit={PAGE}&cursor={cursor}");
-                if let Some(s) = since {
-                    q.push_str(&format!("&since={}", s.replace('+', "%2B")));
+                let body = call(Method::Get, "/sync/journal", k, &q, None)?;
+                if body["requires_full_sync"].as_bool() == Some(true) {
+                    st = State {
+                        full: true,
+                        kind: "movie",
+                        start: server_time(k)?,
+                        cursor: String::new(),
+                    };
+                    continue;
                 }
-                let body = call(Method::Get, "/sync/watched", k, &q, None)?;
-                parse_page(&body, kind, &mut plays);
-                match body["pagination"]["next_cursor"].as_str() {
-                    Some(c) if !c.is_empty() => {
-                        cursor = c
-                            .chars()
-                            .filter(|c| c.is_ascii_alphanumeric() || "-_=".contains(*c))
-                            .collect()
-                    }
-                    _ => break,
+                if st.start.is_empty() {
+                    st.start = body["server_time"]
+                        .as_str()
+                        .ok_or("MDBList sent no server time")?
+                        .to_owned();
                 }
+                body
+            };
+            let mut plays = Vec::new();
+            if st.full {
+                parse_page(&body, st.kind, &mut plays);
+            } else {
+                parse_journal(&body, &mut plays);
+            }
+            let next_cursor: String = body["pagination"]["next_cursor"]
+                .as_str()
+                .unwrap_or_default()
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || "-_=".contains(*c))
+                .collect();
+            let next = st.next(&next_cursor);
+            sink.apply(&plays, next.as_ref().map(State::encode).as_deref())?;
+            match next {
+                Some(n) => st = n,
+                None => return Ok(Some(st.start)),
             }
         }
-        let cursor = plays.iter().map(|p| p.played_at_ms).max().map(rfc3339);
-        Ok(Pulled { plays, cursor })
+        Err("MDBList history is too long for one run, continuing next run".into())
     }
 
     fn push(auth: &Value, plays: &[WatchPlay]) -> R<()> {
@@ -224,6 +339,39 @@ fn parse_page(body: &Value, kind: &str, out: &mut Vec<WatchPlay>) {
     }
 }
 
+/// Journal rows that add a watched movie or episode; removals and show/season rows are ignored.
+fn parse_journal(body: &Value, out: &mut Vec<WatchPlay>) {
+    for row in body["journal"].as_array().into_iter().flatten() {
+        if row["category"] != "watched" || row["status"] != "added" {
+            continue;
+        }
+        let (season, episode) = match row["item_type"].as_str() {
+            Some("movie") => (None, None),
+            Some("episode") => match (row["season"].as_u64(), row["episode"].as_u64()) {
+                (Some(s), Some(e)) => (u32::try_from(s).ok(), u32::try_from(e).ok()),
+                _ => continue,
+            },
+            _ => continue,
+        };
+        let Some(at) = ["value_at", "action_at"]
+            .iter()
+            .find_map(|f| row[*f].as_str())
+            .and_then(parse_ms)
+        else {
+            continue;
+        };
+        let ids = external_ids(&row["ids"]);
+        if !ids.is_empty() {
+            out.push(WatchPlay {
+                ids,
+                season,
+                episode,
+                played_at_ms: at,
+            });
+        }
+    }
+}
+
 /// `2025-10-21T12:00:00Z`, with optional fraction and `+hh:mm` offset, to Unix ms.
 fn parse_ms(s: &str) -> Option<i64> {
     let (date, rest) = s.split_once(['T', ' '])?;
@@ -295,6 +443,46 @@ mod tests {
         parse_page(&eps, "episode", &mut out);
         assert_eq!((out[0].season, out[0].episode), (Some(2), Some(5)));
         assert_eq!(out[0].id("tvdb"), Some("81189"));
+    }
+
+    #[test]
+    fn parses_the_journal() {
+        let body = json!({ "journal": [
+            { "category": "watched", "item_type": "movie", "status": "added", "action_at": "2025-10-22T00:00:00Z",
+              "value_at": "2025-10-21T12:00:00Z", "ids": { "tmdb": 272 } },
+            { "category": "watched", "item_type": "movie", "status": "removed", "action_at": "2025-10-22T00:00:00Z", "ids": { "tmdb": 1 } },
+            { "category": "rated", "item_type": "movie", "status": "added", "action_at": "2025-10-22T00:00:00Z", "ids": { "tmdb": 2 } },
+            { "category": "watched", "item_type": "show", "status": "added", "action_at": "2025-10-22T00:00:00Z", "ids": { "tmdb": 3 } },
+            { "category": "watched", "item_type": "episode", "status": "added", "action_at": "2025-10-21T12:00:00Z",
+              "season": 2, "episode": 5, "ids": { "tmdb": 1396 } }
+        ]});
+        let mut out = Vec::new();
+        parse_journal(&body, &mut out);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].played_at_ms, 1_761_048_000_000);
+        assert_eq!((out[1].season, out[1].episode), (Some(2), Some(5)));
+        assert_eq!(out[1].id("tmdb"), Some("1396"));
+    }
+
+    #[test]
+    fn walks_the_states() {
+        let full = State {
+            full: true,
+            kind: "movie",
+            start: "2025-10-21T12:00:00+00:00".into(),
+            cursor: String::new(),
+        };
+        assert_eq!(
+            State::decode(&full.encode()).unwrap().encode(),
+            full.encode()
+        );
+        let eps = full.next("").unwrap();
+        assert_eq!((eps.kind, eps.cursor.as_str()), ("episode", ""));
+        assert_eq!(eps.next("abc").unwrap().cursor, "abc");
+        assert_eq!(eps.next(""), None);
+        let journal = State { full: false, ..eps };
+        assert_eq!(journal.next(""), None);
+        assert_eq!(State::decode("bogus|x|y|z"), None);
     }
 
     #[test]

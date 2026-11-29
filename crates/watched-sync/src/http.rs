@@ -4,7 +4,7 @@ use fliks_plugin_sdk::bindings::wasi::http::types::Method;
 use fliks_plugin_sdk::http::Request;
 use fliks_plugin_sdk::rt::{self, Budget};
 use serde_json::Value;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub struct Reply {
     pub status: u16,
@@ -16,19 +16,30 @@ pub struct Call<'a> {
     pub url: &'a str,
     pub headers: &'a [(&'a str, String)],
     pub body: Option<&'a Value>,
+    /// `Fliks-<Service>/<plugin version>`.
+    pub user_agent: &'a str,
 }
 
-const MAX_RETRY_WAIT: u64 = 30;
+const RETRIES: u32 = 3;
+/// What stays of the job deadline after a wait, so the caller can still finish and save.
+const MARGIN: Duration = Duration::from_secs(20);
 
-/// Waits `gap` first (the service's documented spacing), sends, and on a 429 waits its `Retry-After`
-/// (at most 30 s) and sends once more. Non-2xx answers are returned, not errors; an empty or non-JSON
-/// body is `Value::Null`.
+fn jitter_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::from(d.subsec_nanos()) % 1000)
+}
+
+/// Waits `gap` first (the service's documented spacing), sends, and on a 429 waits the whole
+/// `Retry-After` (an exponential backoff with jitter when absent) and sends again, up to 3 retries,
+/// as long as the wait fits in the job deadline. Non-2xx answers are returned, not errors; an empty
+/// or non-JSON body is `Value::Null`.
 pub fn send(c: &Call, gap: Duration) -> R<Reply> {
-    for attempt in 0..2 {
+    for attempt in 0..=RETRIES {
         rt::block_on(rt::sleep(gap));
         let mut req = Request::new(c.method.clone(), c.url)
             .header("accept", "application/json")
-            .header("user-agent", concat!("Fliks/", env!("CARGO_PKG_VERSION")))
+            .header("user-agent", c.user_agent)
             .timeout(Duration::from_secs(20))
             .body_cap(8 << 20)
             .budget(&Budget::host());
@@ -41,13 +52,18 @@ pub fn send(c: &Call, gap: Duration) -> R<Reply> {
                 .body(b.to_string());
         }
         let resp = req.send().map_err(|e| e.to_string())?;
-        if resp.status == 429 && attempt == 0 {
+        if resp.status == 429 && attempt < RETRIES {
             let wait = resp
                 .header("retry-after")
                 .and_then(|v| v.trim().parse::<u64>().ok())
-                .unwrap_or(5)
-                .min(MAX_RETRY_WAIT);
-            rt::block_on(rt::sleep(Duration::from_secs(wait)));
+                .map_or_else(
+                    || Duration::from_millis((2u64 << attempt) * 1000 + jitter_ms()),
+                    Duration::from_secs,
+                );
+            if wait + MARGIN > Budget::host().remaining() {
+                return Err("rate limited".into());
+            }
+            rt::block_on(rt::sleep(wait));
             continue;
         }
         let body = serde_json::from_slice(&resp.body).unwrap_or(Value::Null);

@@ -4,7 +4,7 @@
   "name": "Simkl",
   "fliks": ">=7.4.0 <8.0.0",
   "author": "Fliks",
-  "description": "Mirror each user's watch history with their Simkl account. Needs the admin's own Simkl API app.",
+  "description": "Mirror each user's watch history with their Simkl account. Needs the admin's own Simkl API app (AUTH V2).",
   "homepage": "https://simkl.com",
   "license": "AGPL-3.0-or-later",
   "logo": "logo.svg",
@@ -19,6 +19,11 @@
         "table": "links",
         "column": "auth",
         "jsonPath": "accessToken"
+      },
+      {
+        "table": "links",
+        "column": "auth",
+        "jsonPath": "refreshToken"
       },
       {
         "table": "pending",
@@ -120,25 +125,25 @@
   },
   "i18n": {
     "en": {
-      "simkl.description": "Mirror each user's watch history with their Simkl account. Needs the admin's own Simkl API app.",
+      "simkl.description": "Mirror each user's watch history with their Simkl account. Needs the admin's own Simkl API app (AUTH V2).",
       "simkl.config.title": "Simkl",
       "simkl.config.subtitle": "Watch history sync with Simkl.",
       "simkl.config.clientId": "Client id",
-      "simkl.config.clientId_hint": "The client id of your own Simkl API app, created at https://simkl.com/settings/developer/ (choose the PIN flow). Fliks ships none: without one nobody can link an account.",
-      "simkl.config.attribution": "Data from Simkl (https://simkl.com). Simkl allows 10 reads and 1 write per second.",
+      "simkl.config.clientId_hint": "The client id of your own Simkl API app, registered at https://simkl.com/settings/developer/ as an AUTH V2 app of type \"TV, devices & command line\" (no secret needed). Fliks ships none: without one nobody can link an account.",
+      "simkl.config.attribution": "Data from Simkl (https://simkl.com). Simkl allows 10 reads and 1 write per second, and 500 requests per day for a free account (1,000 PRO, 10,000 VIP), shared with the user's other apps.",
       "simkl.account.title": "Simkl",
-      "simkl.account.description": "Syncs what you watched between Fliks and Simkl, both ways. Enter the code shown here at simkl.com/pin.",
+      "simkl.account.description": "Syncs what you watched between Fliks and Simkl, both ways. Enter the code shown here at simkl.com/pin and allow read and write access.",
       "simkl.jobs.reconcile": "Sync watch history with Simkl"
     },
     "fr": {
-      "simkl.description": "Synchronise l'historique de visionnage de chaque utilisateur avec son compte Simkl. Nécessite l'application d'API Simkl de l'administrateur.",
+      "simkl.description": "Synchronise l'historique de visionnage de chaque utilisateur avec son compte Simkl. Nécessite l'application d'API Simkl (AUTH V2) de l'administrateur.",
       "simkl.config.title": "Simkl",
       "simkl.config.subtitle": "Synchronisation de l'historique de visionnage avec Simkl.",
       "simkl.config.clientId": "Identifiant client",
-      "simkl.config.clientId_hint": "L'identifiant client de votre propre application d'API Simkl, créée sur https://simkl.com/settings/developer/ (choisissez le flux PIN). Fliks n'en fournit aucun : sans lui, personne ne peut lier de compte.",
-      "simkl.config.attribution": "Données de Simkl (https://simkl.com). Simkl autorise 10 lectures et 1 écriture par seconde.",
+      "simkl.config.clientId_hint": "L'identifiant client de votre propre application d'API Simkl, enregistrée sur https://simkl.com/settings/developer/ comme application AUTH V2 de type \"TV, devices & command line\" (aucun secret nécessaire). Fliks n'en fournit aucun : sans lui, personne ne peut lier de compte.",
+      "simkl.config.attribution": "Données de Simkl (https://simkl.com). Simkl autorise 10 lectures et 1 écriture par seconde, et 500 requêtes par jour pour un compte gratuit (1 000 PRO, 10 000 VIP), partagées avec les autres applications de l'utilisateur.",
       "simkl.account.title": "Simkl",
-      "simkl.account.description": "Synchronise dans les deux sens ce que vous avez regardé entre Fliks et Simkl. Saisissez le code affiché ici sur simkl.com/pin.",
+      "simkl.account.description": "Synchronise dans les deux sens ce que vous avez regardé entre Fliks et Simkl. Saisissez le code affiché ici sur simkl.com/pin et autorisez la lecture et l'écriture.",
       "simkl.jobs.reconcile": "Synchroniser l'historique avec Simkl"
     },
     "de": {

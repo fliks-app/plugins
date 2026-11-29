@@ -8,7 +8,7 @@ mod sync;
 
 pub use fliks_plugin_sdk::watched::WatchPlay;
 pub use routes::{api_key_router, device_router};
-pub use sync::{migrate, reconcile};
+pub use sync::{Sink, migrate, reconcile};
 
 use serde_json::Value;
 
@@ -36,11 +36,10 @@ pub enum Poll {
     Denied,
 }
 
-/// What a remote history yields after a cursor; `cursor` is kept only once every play was applied.
-pub struct Pulled {
-    pub plays: Vec<WatchPlay>,
-    pub cursor: Option<String>,
-}
+/// Returned by a service call the service answered with 401 or an invalid grant: the user must link again.
+pub const UNAUTHORIZED: &str = "unauthorized";
+/// Returned by `Sink::apply` when the core says the user withdrew consent: the run stops quietly.
+pub const DENIED: &str = "consent withdrawn";
 
 /// One service. Static functions: the route handlers are plain `fn` pointers.
 pub trait Service {
@@ -67,8 +66,19 @@ pub trait Service {
     fn revoke(_auth: &Value) -> R<()> {
         Ok(())
     }
-    /// The plays completed at the service after `since` (`None`: the whole history).
-    fn pull(auth: &Value, since: Option<&str>) -> R<Pulled>;
+    /// The service account the credentials belong to, to keep the push cursor across a relink.
+    fn account(_auth: &Value) -> R<Option<String>> {
+        Ok(None)
+    }
+    /// Delivers the plays completed at the service after `since` (`None`: the whole history) to `sink`,
+    /// page by page, with the point to resume from when `pull` fails (`resume`, given back next run).
+    /// Answers the cursor to keep once everything was delivered (`None` keeps the current one).
+    fn pull(
+        auth: &Value,
+        since: Option<&str>,
+        resume: Option<&str>,
+        sink: &mut Sink,
+    ) -> R<Option<String>>;
     /// Adds plays to the service's history; the caller advances its cursor once this returns.
     fn push(auth: &Value, plays: &[WatchPlay]) -> R<()>;
 }
