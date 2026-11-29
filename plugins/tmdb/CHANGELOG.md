@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/fliks-app/plugins/compare/tmdb-v1.3.0...tmdb-v1.3.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **tmdb,tvdb:** add translated names to the alternative titles ([#243](https://github.com/fliks-app/plugins/issues/243)) ([1c08b93](https://github.com/fliks-app/plugins/commit/1c08b932fe0193d6ce87ce7269c7e3fb5289aab7))
+
 ## [1.3.0](https://github.com/fliks-app/plugins/compare/tmdb-v1.2.0...tmdb-v1.3.0) (2026-11-29)
 
 
