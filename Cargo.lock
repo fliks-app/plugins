@@ -1439,6 +1439,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fk-plugin-mdblist"
+version = "0.1.0"
+dependencies = [
+ "fliks-plugin-sdk",
+ "serde_json",
+ "watched-sync",
+]
+
+[[package]]
 name = "fk-plugin-metron"
 version = "1.0.0"
 dependencies = [
@@ -1494,6 +1503,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fk-plugin-simkl"
+version = "0.1.0"
+dependencies = [
+ "fliks-plugin-sdk",
+ "serde_json",
+ "watched-sync",
+]
+
+[[package]]
 name = "fk-plugin-thexem"
 version = "1.0.0"
 dependencies = [
@@ -1513,6 +1531,15 @@ dependencies = [
  "provider-common",
  "serde_json",
  "url",
+]
+
+[[package]]
+name = "fk-plugin-trakt"
+version = "0.1.0"
+dependencies = [
+ "fliks-plugin-sdk",
+ "serde_json",
+ "watched-sync",
 ]
 
 [[package]]
@@ -5142,6 +5169,14 @@ dependencies = [
  "futures",
  "tracing",
  "wasmtime",
+]
+
+[[package]]
+name = "watched-sync"
+version = "0.1.0"
+dependencies = [
+ "fliks-plugin-sdk",
+ "serde_json",
 ]
 
 [[package]]

@@ -201,6 +201,39 @@
           "jsonpath": "$.package[?(@.name.value=='fk-plugin-lrclib')].version"
         }
       ]
+    },
+    "plugins/trakt": {
+      "release-type": "rust",
+      "component": "trakt",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='fk-plugin-trakt')].version"
+        }
+      ]
+    },
+    "plugins/simkl": {
+      "release-type": "rust",
+      "component": "simkl",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='fk-plugin-simkl')].version"
+        }
+      ]
+    },
+    "plugins/mdblist": {
+      "release-type": "rust",
+      "component": "mdblist",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='fk-plugin-mdblist')].version"
+        }
+      ]
     }
   }
 }

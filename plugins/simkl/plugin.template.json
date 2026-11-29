@@ -1,0 +1,157 @@
+{
+  "id": "fliks.simkl",
+  "pluginApi": 3,
+  "name": "Simkl",
+  "fliks": ">=7.4.0 <8.0.0",
+  "author": "Fliks",
+  "description": "Mirror each user's watch history with their Simkl account. Needs the admin's own Simkl API app.",
+  "homepage": "https://simkl.com",
+  "license": "AGPL-3.0-or-later",
+  "logo": "logo.svg",
+  "kind": "process",
+  "runtime": "wasm",
+  "memoryMb": 64,
+  "database": {
+    "schema": true,
+    "coreRefs": [],
+    "secrets": [
+      {
+        "table": "links",
+        "column": "auth",
+        "jsonPath": "accessToken"
+      },
+      {
+        "table": "pending",
+        "column": "deviceCode"
+      }
+    ]
+  },
+  "scopes": [
+    "watched:read",
+    "watched:write",
+    "config:rw"
+  ],
+  "ingestRoots": [],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/account/status",
+      "policy": "read:Media"
+    },
+    {
+      "method": "POST",
+      "path": "/account/start",
+      "policy": "read:Media"
+    },
+    {
+      "method": "POST",
+      "path": "/account/poll",
+      "policy": "read:Media"
+    },
+    {
+      "method": "POST",
+      "path": "/account/disconnect",
+      "policy": "read:Media"
+    }
+  ],
+  "jobs": [
+    {
+      "name": "Reconcile",
+      "cron": "*/30 * * * *",
+      "triggerable": true,
+      "labelKey": "simkl.jobs.reconcile"
+    }
+  ],
+  "ui": {
+    "contributions": [
+      {
+        "id": "fliks-simkl.settings.general",
+        "slot": "settings.page",
+        "weight": 100,
+        "labelKey": "simkl.config.title",
+        "action": {
+          "kind": "route",
+          "path": "/admin/settings/plugins/fliks.simkl/general"
+        }
+      },
+      {
+        "id": "fliks-simkl.account.connections",
+        "slot": "account.connections",
+        "weight": 100,
+        "labelKey": "simkl.account.title",
+        "action": {
+          "kind": "route",
+          "path": "/plugins/fliks.simkl/account"
+        }
+      }
+    ],
+    "configPages": [
+      {
+        "id": "general",
+        "labelKey": "simkl.config.title",
+        "subtitleKey": "simkl.config.subtitle",
+        "fields": [
+          {
+            "key": "clientId",
+            "type": "text",
+            "labelKey": "simkl.config.clientId",
+            "hint": "simkl.config.clientId_hint"
+          },
+          {
+            "kind": "caption",
+            "textKey": "simkl.config.attribution"
+          }
+        ]
+      },
+      {
+        "id": "account",
+        "kind": "account-link",
+        "labelKey": "simkl.account.title",
+        "descriptionKey": "simkl.account.description",
+        "mode": "device",
+        "routes": {
+          "status": "/account/status",
+          "start": "/account/start",
+          "poll": "/account/poll",
+          "disconnect": "/account/disconnect"
+        }
+      }
+    ]
+  },
+  "i18n": {
+    "en": {
+      "simkl.description": "Mirror each user's watch history with their Simkl account. Needs the admin's own Simkl API app.",
+      "simkl.config.title": "Simkl",
+      "simkl.config.subtitle": "Watch history sync with Simkl.",
+      "simkl.config.clientId": "Client id",
+      "simkl.config.clientId_hint": "The client id of your own Simkl API app, created at https://simkl.com/settings/developer/ (choose the PIN flow). Fliks ships none: without one nobody can link an account.",
+      "simkl.config.attribution": "Data from Simkl (https://simkl.com). Simkl allows 10 reads and 1 write per second.",
+      "simkl.account.title": "Simkl",
+      "simkl.account.description": "Syncs what you watched between Fliks and Simkl, both ways. Enter the code shown here at simkl.com/pin.",
+      "simkl.jobs.reconcile": "Sync watch history with Simkl"
+    },
+    "fr": {
+      "simkl.description": "Synchronise l'historique de visionnage de chaque utilisateur avec son compte Simkl. Nécessite l'application d'API Simkl de l'administrateur.",
+      "simkl.config.title": "Simkl",
+      "simkl.config.subtitle": "Synchronisation de l'historique de visionnage avec Simkl.",
+      "simkl.config.clientId": "Identifiant client",
+      "simkl.config.clientId_hint": "L'identifiant client de votre propre application d'API Simkl, créée sur https://simkl.com/settings/developer/ (choisissez le flux PIN). Fliks n'en fournit aucun : sans lui, personne ne peut lier de compte.",
+      "simkl.config.attribution": "Données de Simkl (https://simkl.com). Simkl autorise 10 lectures et 1 écriture par seconde.",
+      "simkl.account.title": "Simkl",
+      "simkl.account.description": "Synchronise dans les deux sens ce que vous avez regardé entre Fliks et Simkl. Saisissez le code affiché ici sur simkl.com/pin.",
+      "simkl.jobs.reconcile": "Synchroniser l'historique avec Simkl"
+    },
+    "de": {
+      "simkl.description": "Gleicht den Wiedergabeverlauf jedes Nutzers mit seinem Simkl-Konto ab. Benötigt die eigene Simkl-API-App des Administrators."
+    },
+    "es": {
+      "simkl.description": "Sincroniza el historial de reproducción de cada usuario con su cuenta de Simkl. Requiere la aplicación de API de Simkl del administrador."
+    },
+    "it": {
+      "simkl.description": "Sincronizza la cronologia di visione di ogni utente con il suo account Simkl. Richiede l'app API Simkl dell'amministratore."
+    },
+    "pt": {
+      "simkl.description": "Sincroniza o histórico de visualização de cada utilizador com a sua conta Simkl. Requer a aplicação de API Simkl do administrador."
+    }
+  }
+}

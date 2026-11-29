@@ -1,0 +1,111 @@
+{
+  "id": "fliks.mdblist",
+  "pluginApi": 3,
+  "name": "MDBList",
+  "fliks": ">=7.4.0 <8.0.0",
+  "author": "Fliks",
+  "description": "Mirror each user's watched movies and episodes with MDBList.",
+  "license": "AGPL-3.0-or-later",
+  "homepage": "https://mdblist.com",
+  "logo": "logo.svg",
+  "kind": "process",
+  "runtime": "wasm",
+  "memoryMb": 64,
+  "database": {
+    "schema": true,
+    "coreRefs": [],
+    "secrets": [
+      {
+        "table": "links",
+        "column": "auth",
+        "jsonPath": "apiKey"
+      }
+    ]
+  },
+  "scopes": [
+    "watched:read",
+    "watched:write"
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/account/status",
+      "policy": "read:Media"
+    },
+    {
+      "method": "POST",
+      "path": "/account/start",
+      "policy": "read:Media"
+    },
+    {
+      "method": "POST",
+      "path": "/account/disconnect",
+      "policy": "read:Media"
+    }
+  ],
+  "jobs": [
+    {
+      "name": "Reconcile",
+      "cron": "*/30 * * * *",
+      "triggerable": true,
+      "labelKey": "mdblist.jobs.reconcile"
+    }
+  ],
+  "ui": {
+    "contributions": [
+      {
+        "id": "fliks-mdblist.account.connections",
+        "slot": "account.connections",
+        "weight": 100,
+        "labelKey": "mdblist.account.label",
+        "action": {
+          "kind": "route",
+          "path": "/plugins/fliks.mdblist/account"
+        }
+      }
+    ],
+    "configPages": [
+      {
+        "id": "account",
+        "kind": "account-link",
+        "labelKey": "mdblist.config.title",
+        "descriptionKey": "mdblist.config.description",
+        "mode": "apiKey",
+        "routes": {
+          "status": "/account/status",
+          "start": "/account/start",
+          "disconnect": "/account/disconnect"
+        }
+      }
+    ]
+  },
+  "i18n": {
+    "en": {
+      "mdblist.description": "Mirror your watch history with MDBList, both ways.",
+      "mdblist.config.title": "MDBList",
+      "mdblist.config.description": "Paste your MDBList API key to mirror your watched movies and episodes with MDBList.",
+      "mdblist.account.label": "MDBList",
+      "mdblist.jobs.reconcile": "Sync watch history with MDBList"
+    },
+    "fr": {
+      "mdblist.description": "Synchronisez votre historique de visionnage avec MDBList, dans les deux sens.",
+      "mdblist.config.title": "MDBList",
+      "mdblist.config.description": "Collez votre clé d'API MDBList pour synchroniser vos films et épisodes vus avec MDBList.",
+      "mdblist.account.label": "MDBList",
+      "mdblist.jobs.reconcile": "Synchroniser l'historique avec MDBList"
+    },
+    "de": {
+      "mdblist.description": "Gleicht den Wiedergabeverlauf in beide Richtungen mit MDBList ab."
+    },
+    "es": {
+      "mdblist.description": "Sincroniza tu historial de reproducción con MDBList, en ambos sentidos."
+    },
+    "it": {
+      "mdblist.description": "Sincronizza la cronologia di visione con MDBList, in entrambe le direzioni."
+    },
+    "pt": {
+      "mdblist.description": "Sincroniza o histórico de visualização com o MDBList, nos dois sentidos."
+    }
+  },
+  "ingestRoots": []
+}
