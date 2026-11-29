@@ -20,7 +20,7 @@ latest 20 episodes of a show.
 **OPML.** `GET /opml` exports the followed shows (the want-less targets of the acquisition candidates), `POST /opml` imports an OPML document (at most 500
 feeds): each feed becomes a podcast media. The routes are guarded by the `podcasts` permission of the plugin
 (`read` to export, `create` to import). When several libraries accept podcasts, set the library id in the
-plugin's settings page.
+plugin's settings page, which also has the *Import OPML* (a file, at most 100 KiB) and *Export OPML* buttons.
 
 **Politeness.** A feed is fetched with a conditional GET: its `ETag` and `Last-Modified` and the parsed feed
 are kept in the plugin data directory, so an unchanged feed costs one `304`. A feed is capped at 12 MiB, the

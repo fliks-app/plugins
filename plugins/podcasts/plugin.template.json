@@ -115,6 +115,24 @@
             "hint": "podcasts.settings.library_id_hint",
             "min": 1
           }
+        ],
+        "actions": [
+          {
+            "id": "import",
+            "labelKey": "podcasts.opml.import",
+            "kind": "upload",
+            "route": "/opml",
+            "method": "POST",
+            "accept": ".opml,.xml",
+            "maxBytes": 102400,
+            "successKey": "podcasts.opml.imported"
+          },
+          {
+            "id": "export",
+            "labelKey": "podcasts.opml.export",
+            "kind": "download",
+            "route": "/opml"
+          }
         ]
       }
     ],
@@ -136,14 +154,20 @@
       "podcasts.settings.title": "Podcasts",
       "podcasts.settings.subtitle": "Where the shows imported from an OPML file are stored.",
       "podcasts.settings.library_id": "Library id",
-      "podcasts.settings.library_id_hint": "Only needed when several libraries accept podcasts."
+      "podcasts.settings.library_id_hint": "Only needed when several libraries accept podcasts.",
+      "podcasts.opml.import": "Import OPML",
+      "podcasts.opml.export": "Export OPML",
+      "podcasts.opml.imported": "The shows of the file were added."
     },
     "fr": {
       "podcasts.description": "Recherchez des podcasts, suivez leurs flux et téléchargez les épisodes dans la bibliothèque.",
       "podcasts.settings.title": "Podcasts",
       "podcasts.settings.subtitle": "Où sont rangées les émissions importées depuis un fichier OPML.",
       "podcasts.settings.library_id": "Identifiant de la bibliothèque",
-      "podcasts.settings.library_id_hint": "Utile seulement quand plusieurs bibliothèques acceptent les podcasts."
+      "podcasts.settings.library_id_hint": "Utile seulement quand plusieurs bibliothèques acceptent les podcasts.",
+      "podcasts.opml.import": "Importer un OPML",
+      "podcasts.opml.export": "Exporter en OPML",
+      "podcasts.opml.imported": "Les émissions du fichier ont été ajoutées."
     },
     "de": {
       "podcasts.description": "Sucht Podcasts, folgt ihren Feeds und lädt Folgen in die Bibliothek."
