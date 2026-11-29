@@ -73,7 +73,6 @@ fn add_book(key: &str, p: &Payload) -> Result<(), Fail> {
                 family: Family::Audio,
                 language: book.language,
                 label: "LibriVox",
-                item: None,
             };
             flow::conclude(
                 &flow::Host,

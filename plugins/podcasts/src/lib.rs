@@ -86,9 +86,8 @@ fn run(g: &Grab) -> Result<(), Fail> {
         family: Family::Audio,
         language: None,
         label: "Podcasts",
-        item: (g.item_id != 0).then_some(g.item_id),
     };
-    flow::conclude(&flow::Host, root, &dir, &req, &[name])?;
+    flow::conclude(&Episode(g.item_id), root, &dir, &req, &[name])?;
     publish(AcquisitionEvent::Imported(Imported {
         media_id: g.media_id,
         family: Family::Audio,
@@ -97,6 +96,18 @@ fn run(g: &Grab) -> Result<(), Fail> {
         source_title: g.title.clone(),
     }));
     Ok(())
+}
+
+/// Ingests into the episode the grab was for; a grab with no item goes to the show.
+struct Episode(u32);
+
+impl flow::Library for Episode {
+    fn ingest(&self, req: &Ingest, paths: Vec<String>) -> Result<(), Fail> {
+        match self.0 {
+            0 => host::ingest(req, paths),
+            item => host::ingest_episode(req, item, paths),
+        }
+    }
 }
 
 struct Podcasts;
