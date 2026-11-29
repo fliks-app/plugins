@@ -1,6 +1,6 @@
 //! TMDB v3 requests and response mapping, over an `Http` that answers parsed JSON.
 use crate::map::{
-    arr, get, image, js_parse_float, js_parse_int, nn, num_or_null, or, pluck, put, score,
+    arr, get, id_pair, image, js_parse_float, js_parse_int, nn, num_or_null, or, pluck, put, score,
     str_lower_or, text, text_or_null, year_of,
 };
 use fliks_plugin_sdk_provider::{Lang, ProviderError};
@@ -781,6 +781,7 @@ fn map_season(s: &Value) -> Value {
                 "airDate": text_or_null(e, "air_date"),
                 "runtime": nn(e, "runtime"),
                 "stillUrl": image(IMAGE_URL, "w780", e, "still_path"),
+                "externalIds": id_pair("tmdb", e),
             })
         })
         .collect();

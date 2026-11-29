@@ -1,5 +1,5 @@
 //! JSON helpers for the mappings: JS `??`, `||` and "undefined is absent" on `serde_json::Value`.
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 pub fn get<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -15,6 +15,14 @@ pub fn image(v: &Value, k: &str) -> Value {
     match get(v, k) {
         Value::String(s) if s.is_empty() || s.contains("/images/missing/") => Value::Null,
         x => x.clone(),
+    }
+}
+
+/// `[{provider, value}]` from the numeric id `v.id`; empty when absent.
+pub fn id_pair(provider: &str, v: &Value) -> Value {
+    match get(v, "id").as_i64() {
+        Some(id) => json!([{"provider": provider, "value": id.to_string()}]),
+        None => json!([]),
     }
 }
 

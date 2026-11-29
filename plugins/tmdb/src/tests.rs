@@ -357,7 +357,8 @@ fn seasons_keep_the_stub_order_and_map_the_episodes() {
         json!({
             "episodeNumber": 1, "title": "Episode 1", "overview": null,
             "airDate": "2008-01-20", "runtime": 47,
-            "stillUrl": "https://image.tmdb.org/t/p/w780/still0.jpg"
+            "stillUrl": "https://image.tmdb.org/t/p/w780/still0.jpg",
+            "externalIds": [{"provider": "tmdb", "value": "5001"}]
         })
     );
     assert_eq!(seasons[1]["episodes"][1]["stillUrl"], Value::Null);

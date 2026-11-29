@@ -374,9 +374,11 @@ fn seasons_pick_the_translation_and_fall_back_to_the_episode() {
             "episodes": [
                 {"episodeNumber": 1, "title": "Pilote", "overview": "Le pilote.",
                  "airDate": "2008-01-20", "runtime": 58,
-                 "stillUrl": "https://artworks.thetvdb.com/e1.jpg"},
+                 "stillUrl": "https://artworks.thetvdb.com/e1.jpg",
+                 "externalIds": [{"provider": "tvdb", "value": "1"}]},
                 {"episodeNumber": 2, "title": "Second Episode", "overview": null,
-                 "airDate": "2008-01-27", "runtime": 48, "stillUrl": null}
+                 "airDate": "2008-01-27", "runtime": 48, "stillUrl": null,
+                 "externalIds": [{"provider": "tvdb", "value": "2"}]}
             ]
         })
     );
