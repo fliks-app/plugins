@@ -228,7 +228,7 @@ impl Service for Trakt {
                 continue;
             }
             let end_at = if kind == resume_kind && !resume_at.is_empty() {
-                format!("&end_at={resume_at}")
+                format!("&end_at={}", resume_at.get(..10).unwrap_or(resume_at))
             } else {
                 String::new()
             };

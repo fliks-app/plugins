@@ -3,7 +3,7 @@ use fliks_plugin_sdk::bindings::wasi::http::types::Method;
 use fliks_plugin_sdk::{ExternalId, host, rt, time};
 use serde_json::{Value, json};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use watched_sync::http::{Call, Reply, send};
+use watched_sync::http::{Call, Reply, fits_deadline, send};
 use watched_sync::{Device, Poll, R, Service, Sink, UNAUTHORIZED, WatchPlay};
 
 const API: &str = "https://api.simkl.com";
@@ -13,7 +13,7 @@ const UA: &str = concat!("Fliks-Simkl/", env!("CARGO_PKG_VERSION"));
 const GET_GAP: Duration = Duration::from_millis(150);
 const POST_GAP: Duration = Duration::from_millis(1100);
 /// `400 RATE_LIMIT` is the per-user write lock, held while the previous write runs.
-const WRITE_LOCK_WAIT: Duration = Duration::from_secs(5);
+const WRITE_LOCK_WAIT: Duration = Duration::from_secs(20);
 const DAY_MS: i64 = 86_400_000;
 const DEVICE_INTERVAL: u32 = 5;
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
@@ -72,7 +72,7 @@ fn call(
     let gap = if body.is_some() { POST_GAP } else { GET_GAP };
     let u = url(path, query, &client);
     let mut r = send_call(&method, &u, &headers, body, gap)?;
-    if is_write_lock(&r) {
+    if is_write_lock(&r) && fits_deadline(WRITE_LOCK_WAIT) {
         rt::block_on(rt::sleep(WRITE_LOCK_WAIT));
         r = send_call(&method, &u, &headers, body, gap)?;
     }

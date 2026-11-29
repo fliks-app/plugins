@@ -7,7 +7,8 @@ CREATE TABLE links (
   "pullResume" text,
   "syncedAt" text,
   "count" bigint NOT NULL DEFAULT 0,
-  "lastError" text
+  "lastError" text,
+  "linkedAtMs" bigint NOT NULL DEFAULT (extract(epoch FROM now()) * 1000)::bigint
 );
 
 CREATE TABLE pending (

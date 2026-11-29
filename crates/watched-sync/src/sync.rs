@@ -50,11 +50,18 @@ fn same_item(a: &watched::WatchPlay, b: &watched::WatchPlay) -> bool {
         })
 }
 
+/// A link younger than this may not be in the core's linked users yet.
+const PURGE_GRACE_MS: i64 = 600_000;
+
 pub fn reconcile<S: Service>() -> R<()> {
     let linked: HashSet<u32> = watched::linked_users().map_err(herr)?.into_iter().collect();
-    let _ = store::purge_pending(crate::routes::now_ms());
+    let now = crate::routes::now_ms();
+    let _ = store::purge_pending(now);
     for link in store::all()? {
         if !linked.contains(&link.user) {
+            if now - link.linked_at_ms < PURGE_GRACE_MS {
+                continue;
+            }
             if let Err(e) = S::revoke(&link.auth) {
                 warn!("{} revoke for user {}: {e}", S::NAME, link.user);
             }

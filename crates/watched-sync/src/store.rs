@@ -10,6 +10,7 @@ pub struct Link {
     pub push_cursor: u64,
     pub pull_cursor: Option<String>,
     pub pull_resume: Option<String>,
+    pub linked_at_ms: i64,
 }
 
 fn e(err: db::DbError) -> String {
@@ -27,7 +28,7 @@ pub fn migrate(m: &[(&str, &str)]) -> R<()> {
 /// Every row; a row whose `auth` is empty was unlinked by the service and awaits a new link.
 pub fn all() -> R<Vec<Link>> {
     let r = db::query(
-        r#"SELECT "userId", "auth"::text AS "auth", "account", "pushCursor", "pullCursor", "pullResume"
+        r#"SELECT "userId", "auth"::text AS "auth", "account", "pushCursor", "pullCursor", "pullResume", "linkedAtMs"
            FROM "links""#,
         &[],
     )
@@ -47,6 +48,7 @@ pub fn all() -> R<Vec<Link>> {
                     .unwrap_or(0),
                 pull_cursor: r.text(i, "pullCursor"),
                 pull_resume: r.text(i, "pullResume"),
+                linked_at_ms: r.int(i, "linkedAtMs").unwrap_or(0),
             })
         })
         .collect())
@@ -84,7 +86,8 @@ pub fn link(user: u32, auth: &Value) -> R<()> {
         r#"INSERT INTO "links" ("userId", "auth") VALUES ($1, $2::jsonb)
            ON CONFLICT ("userId") DO UPDATE SET "auth" = EXCLUDED."auth", "account" = NULL,
              "pushCursor" = 0, "pullCursor" = NULL, "pullResume" = NULL, "syncedAt" = NULL,
-             "count" = 0, "lastError" = NULL"#,
+             "count" = 0, "lastError" = NULL,
+             "linkedAtMs" = (extract(epoch FROM now()) * 1000)::bigint"#,
         &[id(user), auth.to_string().into()],
     )
     .map_err(e)?;

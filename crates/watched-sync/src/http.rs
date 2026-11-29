@@ -24,6 +24,11 @@ const RETRIES: u32 = 3;
 /// What stays of the job deadline after a wait, so the caller can still finish and save.
 const MARGIN: Duration = Duration::from_secs(20);
 
+/// Whether a wait still leaves the margin to finish before the job deadline.
+pub fn fits_deadline(wait: Duration) -> bool {
+    wait + MARGIN <= Budget::host().remaining()
+}
+
 fn jitter_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -60,7 +65,7 @@ pub fn send(c: &Call, gap: Duration) -> R<Reply> {
                     || Duration::from_millis((2u64 << attempt) * 1000 + jitter_ms()),
                     Duration::from_secs,
                 );
-            if wait + MARGIN > Budget::host().remaining() {
+            if !fits_deadline(wait) {
                 return Err("rate limited".into());
             }
             rt::block_on(rt::sleep(wait));
