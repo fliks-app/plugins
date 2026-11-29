@@ -1,0 +1,86 @@
+{
+  "id": "fliks.bookinfo",
+  "pluginApi": 3,
+  "name": "BookInfo",
+  "fliks": ">=7.4.0 <8.0.0",
+  "author": "Fliks",
+  "description": "Book works and the volumes of a series from a bookinfo server.",
+  "license": "AGPL-3.0-or-later",
+  "homepage": "https://api.bookinfo.pro",
+  "logo": "logo.svg",
+  "kind": "process",
+  "runtime": "wasm",
+  "memoryMb": 64,
+  "database": { "schema": false, "coreRefs": [] },
+  "scopes": [],
+  "ingestRoots": [],
+  "routes": [],
+  "provider": {
+    "namespaces": [
+      { "name": "fliks.bookinfo:work", "label": "BookInfo work", "idPattern": "^[1-9][0-9]{0,11}$" },
+      { "name": "fliks.bookinfo:series", "label": "BookInfo series", "idPattern": "^[1-9][0-9]{0,11}$" }
+    ],
+    "kinds": { "book": ["work", "findBy", "lists"] },
+    "findBy": ["isbn"],
+    "seriesNamespaces": ["fliks.bookinfo:series"],
+    "limits": { "ratePerSec": 1, "burst": 2 },
+    "snapshotTtlSecs": { "work": 604800 },
+    "imageHosts": ["m.media-amazon.com", "images.gr-assets.com"]
+  },
+  "ui": {
+    "contributions": [
+      {
+        "id": "fliks-bookinfo.settings.general",
+        "slot": "settings.page",
+        "weight": 100,
+        "labelKey": "bookinfo.config.title",
+        "action": { "kind": "route", "path": "/admin/settings/plugins/fliks.bookinfo/general" }
+      }
+    ],
+    "configPages": [
+      {
+        "id": "general",
+        "labelKey": "bookinfo.config.title",
+        "subtitleKey": "bookinfo.config.subtitle",
+        "fields": [
+          {
+            "key": "baseUrl",
+            "type": "text",
+            "labelKey": "bookinfo.config.baseUrl",
+            "hint": "bookinfo.config.baseUrl_hint"
+          },
+          { "kind": "caption", "textKey": "bookinfo.config.attribution" }
+        ]
+      }
+    ]
+  },
+  "i18n": {
+    "en": {
+      "bookinfo.config.title": "BookInfo",
+      "bookinfo.config.subtitle": "Book works and series volumes from a bookinfo server. No account or key needed.",
+      "bookinfo.config.baseUrl": "Base URL",
+      "bookinfo.config.baseUrl_hint": "Leave empty for https://api.bookinfo.pro. A server of your own works, and must allow one request a second.",
+      "bookinfo.config.attribution": "Data from the public bookinfo server (https://api.bookinfo.pro), run by volunteers."
+    },
+    "fr": {
+      "bookinfo.description": "Œuvres littéraires et tomes d'une série depuis un serveur bookinfo.",
+      "bookinfo.config.title": "BookInfo",
+      "bookinfo.config.subtitle": "Œuvres et tomes de séries depuis un serveur bookinfo. Aucun compte ni clé nécessaire.",
+      "bookinfo.config.baseUrl": "URL de base",
+      "bookinfo.config.baseUrl_hint": "Laissez vide pour https://api.bookinfo.pro. Un serveur de votre réseau convient, et doit accepter une requête par seconde.",
+      "bookinfo.config.attribution": "Données du serveur bookinfo public (https://api.bookinfo.pro), tenu par des bénévoles."
+    },
+    "de": {
+      "bookinfo.description": "Buchwerke und die Bände einer Reihe von einem bookinfo-Server."
+    },
+    "es": {
+      "bookinfo.description": "Obras de libros y los volúmenes de una serie desde un servidor bookinfo."
+    },
+    "it": {
+      "bookinfo.description": "Opere librarie e volumi di una serie da un server bookinfo."
+    },
+    "pt": {
+      "bookinfo.description": "Obras de livros e os volumes de uma série a partir de um servidor bookinfo."
+    }
+  }
+}

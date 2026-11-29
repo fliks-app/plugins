@@ -236,7 +236,12 @@ fn record(m: &Marc) -> Option<BookRecord> {
             .and_then(|f| Some((f.first('a')?, f.first('v'), None)))
     });
     match series {
-        Some((name, position, id)) => r.series.push(Series { name, position, id }),
+        Some((name, position, id)) => r.series.push(Series {
+            name,
+            position,
+            id,
+            namespace: None,
+        }),
         // A volume number with no series entry: the title is the multi-volume work.
         None => {
             if let Some(n) = t.first('h') {
@@ -244,6 +249,7 @@ fn record(m: &Marc) -> Option<BookRecord> {
                     name: title_a,
                     position: Some(n),
                     id: None,
+                    namespace: None,
                 });
             }
         }

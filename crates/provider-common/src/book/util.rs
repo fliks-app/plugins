@@ -213,6 +213,7 @@ pub fn series_label(label: &str) -> Option<Series> {
         name,
         position,
         id: None,
+        namespace: None,
     })
 }
 

@@ -32,7 +32,13 @@ pub fn to_record(r: &BookRecord) -> Value {
         "narrators": people(&r.narrators),
         "translators": people(&r.translators),
         "series": r.series.iter()
-            .map(|s| json!({ "name": s.name, "position": s.position, "id": s.id }))
+            .map(|s| {
+                let mut e = json!({ "name": s.name, "position": s.position, "id": s.id });
+                if let Some(ns) = &s.namespace {
+                    e["namespace"] = json!(ns);
+                }
+                e
+            })
             .collect::<Vec<_>>(),
         "language": r.language,
         "publisher": r.publisher,

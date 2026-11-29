@@ -112,6 +112,7 @@ fn product(p: &Value) -> Option<BookRecord> {
                 name: text(s, "title")?,
                 position: text(s, "sequence"),
                 id: text(s, "asin"),
+                namespace: None,
             })
         })
         .collect();
