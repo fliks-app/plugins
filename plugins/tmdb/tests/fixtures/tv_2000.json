@@ -94,5 +94,29 @@
   {
    "season_number": 2
   }
- ]
+ ],
+ "translations": {
+  "translations": [
+   {
+    "iso_3166_1": "FR",
+    "iso_639_1": "fr",
+    "name": "Français",
+    "english_name": "French",
+    "data": {
+     "name": "Série Exemple",
+     "overview": ""
+    }
+   },
+   {
+    "iso_3166_1": "US",
+    "iso_639_1": "en",
+    "name": "English",
+    "english_name": "English",
+    "data": {
+     "name": "Sample Show",
+     "overview": ""
+    }
+   }
+  ]
+ }
 }

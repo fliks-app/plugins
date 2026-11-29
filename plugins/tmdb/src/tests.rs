@@ -217,7 +217,7 @@ fn movie_details_follow_the_server_mapping() {
     assert!(has(
         &query,
         "append_to_response",
-        "external_ids,images,release_dates,credits,videos,keywords,alternative_titles"
+        "external_ids,images,release_dates,credits,videos,keywords,alternative_titles,translations"
     ));
     let img = "https://image.tmdb.org/t/p";
     assert_eq!(d["tmdbId"], 1001);
@@ -247,7 +247,10 @@ fn movie_details_follow_the_server_mapping() {
     assert_eq!(d["digitalRelease"], "1999-09-21");
     assert_eq!(d["physicalRelease"], "2000-01-01");
     assert_eq!(d["keywords"], json!(["hacker", "dystopia"]));
-    assert_eq!(d["alternativeTitles"], json!(["Sample", "Sample 1"]));
+    assert_eq!(
+        d["alternativeTitles"],
+        json!(["Sample", "Sample 1", "Film Exemple"])
+    );
     assert_eq!(d["tmdbCollectionId"], 2344);
     assert_eq!(d["tmdbCollectionName"], "Sample Collection");
     assert_eq!(
@@ -287,7 +290,7 @@ fn series_details_follow_the_server_mapping() {
     assert!(has(
         &query,
         "append_to_response",
-        "external_ids,images,content_ratings,credits,videos,keywords,alternative_titles"
+        "external_ids,images,content_ratings,credits,videos,keywords,alternative_titles,translations"
     ));
     assert_eq!(d["mediaType"], "series");
     assert_eq!(d["title"], "Sample Show");
@@ -306,7 +309,10 @@ fn series_details_follow_the_server_mapping() {
         json!(["Network One", "Studio Two"])
     );
     assert_eq!(d["keywords"], json!(["keyword two"]));
-    assert_eq!(d["alternativeTitles"], json!(["Sample Show (US)"]));
+    assert_eq!(
+        d["alternativeTitles"],
+        json!(["Sample Show (US)", "Série Exemple"])
+    );
     // No default backdrop: the one textless backdrop becomes the primary.
     assert_eq!(
         d["fanartUrl"],
