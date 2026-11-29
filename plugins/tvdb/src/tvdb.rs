@@ -5,6 +5,7 @@ use crate::map::{
 use fliks_plugin_sdk_provider::ProviderError;
 use provider_common::certification::certifications;
 use provider_common::lang::normalize_language_code;
+use provider_common::titles;
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -524,18 +525,14 @@ pub fn video_key(url: &str) -> String {
     url.to_owned()
 }
 
-fn aliases(list: &Value, canonical: &str) -> Vec<Value> {
-    let mut seen = vec![canonical.to_lowercase()];
-    let mut out = vec![];
-    for a in arr_of(list) {
-        let t = get(a, "name").as_str().unwrap_or_default().trim();
-        if t.is_empty() || seen.contains(&t.to_lowercase()) {
-            continue;
-        }
-        seen.push(t.to_lowercase());
-        out.push(Value::from(t));
-    }
-    out
+/// TVDB's aliases, then the name of every translation.
+fn alternative_titles(m: &Value, title: &str, original: &str) -> Vec<String> {
+    let aliases = arr_of(get(m, "aliases")).iter();
+    let translated = arr(get(m, "translations"), "nameTranslations").iter();
+    titles::alternative_titles(
+        &[title, original],
+        aliases.chain(translated).filter_map(|a| text(a, "name")),
+    )
 }
 
 fn cast_of(chars: &Value) -> Vec<Value> {
@@ -604,6 +601,9 @@ pub fn map_details(m: &Value, tv: bool, code: &str) -> Value {
         .as_ref()
         .and_then(|l| l.0.clone())
         .filter(|n| !n.is_empty());
+    let original = text(m, "name").unwrap_or_default();
+    let alternatives =
+        alternative_titles(m, localized_name.as_deref().unwrap_or(original), original);
     o.insert(
         "title".into(),
         localized_name.map_or_else(|| nn(m, "name"), Value::from),
@@ -643,14 +643,7 @@ pub fn map_details(m: &Value, tv: bool, code: &str) -> Value {
         "keywords".into(),
         pluck(arr(m, "tagOptions"), "name").into(),
     );
-    o.insert(
-        "alternativeTitles".into(),
-        aliases(
-            get(m, "aliases"),
-            get(m, "name").as_str().unwrap_or_default(),
-        )
-        .into(),
-    );
+    o.insert("alternativeTitles".into(), alternatives.into());
     o.insert(
         "certifications".into(),
         certifications(

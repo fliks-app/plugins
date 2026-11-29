@@ -6,3 +6,4 @@ pub mod comic;
 pub mod golden;
 pub mod http;
 pub mod lang;
+pub mod titles;

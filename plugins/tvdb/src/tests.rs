@@ -250,7 +250,7 @@ fn series_details_follow_the_server_mapping() {
     assert_eq!(d["logoUrl"], format!("{img}/logo.png"));
     assert_eq!(d["genres"], json!(["Drama"]));
     assert_eq!(d["keywords"], json!(["crime"]));
-    assert_eq!(d["alternativeTitles"], json!(["BB"]));
+    assert_eq!(d["alternativeTitles"], json!(["BB", "Sample Diaries"]));
     assert_eq!(d["mediaType"], "series");
     // Season 0 and the DVD order's season 1 are not aired seasons.
     assert_eq!(d["seasonCount"], 1);
@@ -281,6 +281,10 @@ fn series_details_follow_the_server_mapping() {
         "eng",
     );
     assert_eq!(en["title"], "Sample Show");
+    assert_eq!(
+        en["alternativeTitles"],
+        json!(["BB", "sample show (fr)", "Sample Diaries"])
+    );
     assert_eq!(en["overview"], "");
     assert_eq!(en["fanartUrl"], format!("{img}/bg1.jpg"));
 }

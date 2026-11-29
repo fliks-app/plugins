@@ -41,6 +41,10 @@
         {
           "language": "fra",
           "name": "Sample Show (fr)"
+        },
+        {
+          "language": "ita",
+          "name": "Sample Diaries"
         }
       ],
       "overviewTranslations": [
@@ -107,6 +111,9 @@
       },
       {
         "name": " sample show "
+      },
+      {
+        "name": "sample show (fr)"
       }
     ],
     "networks": [

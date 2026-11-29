@@ -5,6 +5,7 @@ use crate::map::{
 };
 use fliks_plugin_sdk_provider::{Lang, ProviderError};
 use provider_common::certification::certifications;
+use provider_common::titles;
 use serde_json::{Map, Value, json};
 
 pub const IMAGE_URL: &str = "https://image.tmdb.org/t/p";
@@ -144,12 +145,12 @@ impl<H: Http> Tmdb<H> {
         let (path, append) = if tv {
             (
                 format!("/tv/{id}"),
-                "external_ids,images,content_ratings,credits,videos,keywords,alternative_titles",
+                "external_ids,images,content_ratings,credits,videos,keywords,alternative_titles,translations",
             )
         } else {
             (
                 format!("/movie/{id}"),
-                "external_ids,images,release_dates,credits,videos,keywords,alternative_titles",
+                "external_ids,images,release_dates,credits,videos,keywords,alternative_titles,translations",
             )
         };
         let query = q(&[
@@ -701,25 +702,16 @@ pub fn pick_additional_fanarts(base: &str, images: &Value, primary: &Value) -> V
 }
 
 /// Trimmed alternative titles, de-duplicated case-insensitively against the titles and each other.
-pub fn alternative_titles(raw: &[Value], d: &Value, primary: &str, original: &str) -> Vec<Value> {
-    let mut seen: Vec<String> = [primary, original]
+/// TMDB's alternative titles, then the official name of every translation.
+pub fn alternative_titles(raw: &[Value], d: &Value, primary: &str, original: &str) -> Vec<String> {
+    let known = [primary, original].map(|k| text(d, k).unwrap_or_default());
+    let aliases = raw
         .iter()
-        .filter_map(|k| text(d, k))
-        .map(str::to_lowercase)
-        .collect();
-    let mut out = vec![];
-    for e in raw {
-        let t = text(e, "title")
-            .or_else(|| get(e, "name").as_str())
-            .unwrap_or_default()
-            .trim();
-        if t.is_empty() || seen.contains(&t.to_lowercase()) {
-            continue;
-        }
-        seen.push(t.to_lowercase());
-        out.push(Value::from(t));
-    }
-    out
+        .filter_map(|e| text(e, "title").or_else(|| text(e, "name")));
+    let translated = arr(get(d, "translations"), "translations")
+        .iter()
+        .filter_map(|t| text(get(t, "data"), primary));
+    titles::alternative_titles(&known, aliases.chain(translated))
 }
 
 /// Per country, the first non-empty certification among its release dates.

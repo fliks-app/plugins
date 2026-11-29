@@ -182,5 +182,49 @@
     "title": "  "
    }
   ]
+ },
+ "translations": {
+  "translations": [
+   {
+    "iso_3166_1": "FR",
+    "iso_639_1": "fr",
+    "name": "Français",
+    "english_name": "French",
+    "data": {
+     "title": "Film Exemple",
+     "overview": ""
+    }
+   },
+   {
+    "iso_3166_1": "US",
+    "iso_639_1": "en",
+    "name": "English",
+    "english_name": "English",
+    "data": {
+     "title": "Sample Film",
+     "overview": ""
+    }
+   },
+   {
+    "iso_3166_1": "DE",
+    "iso_639_1": "de",
+    "name": "Deutsch",
+    "english_name": "German",
+    "data": {
+     "title": "",
+     "overview": ""
+    }
+   },
+   {
+    "iso_3166_1": "IT",
+    "iso_639_1": "it",
+    "name": "Italiano",
+    "english_name": "Italian",
+    "data": {
+     "title": "sample",
+     "overview": ""
+    }
+   }
+  ]
  }
 }
