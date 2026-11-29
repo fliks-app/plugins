@@ -13,8 +13,9 @@ Mirrors each user's watch history with [MDBList](https://mdblist.com), both ways
 ## Limitations
 
 - Removals are not synced: a movie or episode unmarked on either side stays marked on the other.
-- Episodes are matched by show id plus season and episode number, as numbered by TMDb (the numbering
-  MDBList and Fliks both use). A show numbered differently at the other end may not match.
+- Episodes are matched by their own TMDb or TVDB id when both ends have one, otherwise by show id plus
+  season and episode number, as numbered by TMDb. A show numbered differently at the other end may
+  not match.
 - A play within 12 hours of one pulled in the same run is not pushed back.
 
 ## Linking

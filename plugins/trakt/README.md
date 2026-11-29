@@ -8,7 +8,8 @@ Mirrors the watch history of each user with their [Trakt](https://trakt.tv) acco
   since the last run, the history is not fetched. The history is read page by page, newest first, and a
   run that fails resumes from the last applied page.
 - Fliks to Trakt: movies and episodes a user completes on this server are added with
-  `POST /sync/history` at their watch time. Plays pulled from Trakt are never pushed back.
+  `POST /sync/history` at their watch time, an episode by its own TMDB, TVDB or IMDb id when the
+  server holds one, else by its show's ids, season and number. Plays pulled from Trakt are never pushed back.
 
 ## Setup
 

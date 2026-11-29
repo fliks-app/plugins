@@ -316,11 +316,11 @@ fn ids_of(ids: &Value) -> Vec<ExternalId> {
         .collect()
 }
 
-/// A history row as a play: a movie by its ids, an episode by its show's ids and its numbers.
+/// A history row as a play: a movie by its ids, an episode by its show's ids, its numbers and its own ids.
 fn play_of(item: &Value) -> Option<WatchPlay> {
     let played_at_ms = parse_ms(item["watched_at"].as_str()?)?;
-    let (ids, season, episode) = match item["type"].as_str()? {
-        "movie" => (ids_of(&item["movie"]["ids"]), None, None),
+    let (ids, season, episode, episode_ids) = match item["type"].as_str()? {
+        "movie" => (ids_of(&item["movie"]["ids"]), None, None, vec![]),
         "episode" => {
             let n = |k: &str| {
                 item["episode"][k]
@@ -331,6 +331,7 @@ fn play_of(item: &Value) -> Option<WatchPlay> {
                 ids_of(&item["show"]["ids"]),
                 Some(n("season")?),
                 Some(n("number")?),
+                ids_of(&item["episode"]["ids"]),
             )
         }
         _ => return None,
@@ -339,15 +340,16 @@ fn play_of(item: &Value) -> Option<WatchPlay> {
         ids,
         season,
         episode,
+        episode_ids,
         played_at_ms,
     })
 }
 
-fn ids_json(play: &WatchPlay, providers: &[&str]) -> Map<String, Value> {
+fn ids_json<'a>(get: impl Fn(&str) -> Option<&'a str>, providers: &[&str]) -> Map<String, Value> {
     providers
         .iter()
         .filter_map(|p| {
-            let v = play.id(p)?;
+            let v = get(p)?;
             let v = if *p == "imdb" {
                 Value::from(v)
             } else {
@@ -360,27 +362,31 @@ fn ids_json(play: &WatchPlay, providers: &[&str]) -> Map<String, Value> {
 
 /// One `POST /sync/history` body; `None` when no play carries a usable id.
 fn push_body(plays: &[WatchPlay]) -> Option<Value> {
-    let (mut movies, mut shows) = (Vec::new(), Vec::new());
+    let (mut movies, mut shows, mut episodes) = (Vec::new(), Vec::new(), Vec::new());
     for p in plays {
         let at = fliks_plugin_sdk::time::rfc3339(p.played_at_ms);
         match (p.season, p.episode) {
             (Some(season), Some(number)) => {
-                let ids = ids_json(p, &["tmdb", "tvdb", "imdb"]);
-                if !ids.is_empty() {
+                let own = ids_json(|k| p.episode_id(k), &["tmdb", "tvdb", "imdb"]);
+                let ids = ids_json(|k| p.id(k), &["tmdb", "tvdb", "imdb"]);
+                if !own.is_empty() {
+                    episodes.push(json!({ "ids": own, "watched_at": at }));
+                } else if !ids.is_empty() {
                     shows.push(json!({ "ids": ids, "seasons": [
                         { "number": season, "episodes": [{ "number": number, "watched_at": at }] }
                     ]}));
                 }
             }
             _ => {
-                let ids = ids_json(p, &["tmdb", "imdb"]);
+                let ids = ids_json(|k| p.id(k), &["tmdb", "imdb"]);
                 if !ids.is_empty() {
                     movies.push(json!({ "ids": ids, "watched_at": at }));
                 }
             }
         }
     }
-    (!movies.is_empty() || !shows.is_empty()).then(|| json!({ "movies": movies, "shows": shows }))
+    (!movies.is_empty() || !shows.is_empty() || !episodes.is_empty())
+        .then(|| json!({ "movies": movies, "shows": shows, "episodes": episodes }))
 }
 
 /// Unix milliseconds of `YYYY-MM-DDTHH:MM:SS[.fff]Z`.
@@ -426,7 +432,7 @@ mod tests {
               {"id":1,"watched_at":"2025-10-09T08:53:20.123Z","action":"watch","type":"movie",
                "movie":{"title":"A","ids":{"trakt":1,"slug":"a","imdb":"tt1","tmdb":603}}},
               {"id":2,"watched_at":"2025-10-09T08:53:20.000Z","action":"watch","type":"episode",
-               "episode":{"season":2,"number":5,"ids":{"trakt":9,"tvdb":77}},
+               "episode":{"season":2,"number":5,"ids":{"trakt":9,"tvdb":77,"tmdb":555}},
                "show":{"title":"B","ids":{"trakt":2,"tvdb":81189,"imdb":"tt2","tmdb":1396}}},
               {"id":3,"watched_at":"2025-10-09T08:53:20.000Z","action":"watch","type":"movie",
                "movie":{"title":"C","ids":{"trakt":3,"slug":"c"}}}
@@ -445,6 +451,9 @@ mod tests {
         assert_eq!(plays[0].played_at_ms, 1_760_000_000_123);
         assert_eq!(plays[1].id("tvdb"), Some("81189"));
         assert_eq!((plays[1].season, plays[1].episode), (Some(2), Some(5)));
+        assert_eq!(plays[1].episode_id("tvdb"), Some("77"));
+        assert_eq!(plays[1].episode_id("tmdb"), Some("555"));
+        assert!(plays[0].episode_ids.is_empty());
     }
 
     #[test]
@@ -458,18 +467,28 @@ mod tests {
                 ids: vec![id("tmdb", "603"), id("tvdb", "5")],
                 season: None,
                 episode: None,
+                episode_ids: vec![],
                 played_at_ms: 0,
             },
             WatchPlay {
                 ids: vec![id("tvdb", "81189")],
                 season: Some(2),
                 episode: Some(5),
+                episode_ids: vec![],
+                played_at_ms: 0,
+            },
+            WatchPlay {
+                ids: vec![id("tvdb", "81189")],
+                season: Some(2),
+                episode: Some(6),
+                episode_ids: vec![id("tvdb", "78"), id("tmdb", "556"), id("trakt", "1")],
                 played_at_ms: 0,
             },
             WatchPlay {
                 ids: vec![id("tvdb", "5")],
                 season: None,
                 episode: None,
+                episode_ids: vec![],
                 played_at_ms: 0,
             },
         ];
@@ -481,9 +500,10 @@ mod tests {
                 "shows": [{"ids": {"tvdb": 81189}, "seasons": [
                     {"number": 2, "episodes": [{"number": 5, "watched_at": "1970-01-01T00:00:00.000Z"}]}
                 ]}],
+                "episodes": [{"ids": {"tmdb": 556, "tvdb": 78}, "watched_at": "1970-01-01T00:00:00.000Z"}],
             })
         );
-        assert!(push_body(&plays[2..]).is_none());
+        assert!(push_body(&plays[3..]).is_none());
     }
 
     #[test]

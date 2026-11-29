@@ -42,7 +42,8 @@ a run that fails resumes at the next step. A status too large for one response f
 `include_all_episodes=original`.
 
 Movies and episodes are matched by their TMDB, TVDB and IMDb ids; only those three are sent to Simkl,
-with the show's ids plus season and episode number for an episode.
+with the show's ids plus season and episode number for an episode (the API documents no
+episode-level ids). A pulled episode keeps its own ids when Simkl gives any.
 
 ## Rate limits
 

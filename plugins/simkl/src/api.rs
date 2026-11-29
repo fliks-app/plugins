@@ -258,6 +258,7 @@ fn movie_plays(body: &Value) -> Vec<WatchPlay> {
         if !ids.is_empty() && row["status"] == "completed" {
             out.push(WatchPlay {
                 ids,
+                episode_ids: vec![],
                 season: None,
                 episode: None,
                 played_at_ms: at,
@@ -285,6 +286,7 @@ fn episode_plays(body: &Value) -> Vec<WatchPlay> {
                 if let (Some(episode), Some(at)) = (e["number"].as_u64(), at) {
                     out.push(WatchPlay {
                         ids: ids.clone(),
+                        episode_ids: ids_of(e),
                         season: Some(season),
                         episode: Some(episode as u32),
                         played_at_ms: at,
@@ -577,6 +579,7 @@ mod tests {
         );
         assert_eq!(e[1].played_at_ms, 1_760_000_000_000);
         assert_eq!(e[1].id("tvdb"), Some("153021"));
+        assert!(e[0].episode_ids.is_empty());
     }
 
     #[test]
@@ -588,18 +591,21 @@ mod tests {
         let plays = [
             WatchPlay {
                 ids: vec![id("tmdb", "238")],
+                episode_ids: vec![],
                 season: None,
                 episode: None,
                 played_at_ms: 0,
             },
             WatchPlay {
                 ids: vec![id("tvdb", "9"), id("anidb", "7")],
+                episode_ids: vec![id("tvdb", "99")],
                 season: Some(1),
                 episode: Some(2),
                 played_at_ms: 0,
             },
             WatchPlay {
                 ids: vec![],
+                episode_ids: vec![],
                 season: None,
                 episode: None,
                 played_at_ms: 0,

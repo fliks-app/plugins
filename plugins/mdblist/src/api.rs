@@ -218,11 +218,11 @@ impl Service for Mdblist {
     }
 }
 
-/// `ids` object for the three providers MDBList and the core share; `None` without any.
-fn ids_json(play: &WatchPlay) -> Option<Value> {
+/// `ids` object from `providers` (numeric except imdb); `None` without any.
+fn ids_json<'a>(get: impl Fn(&str) -> Option<&'a str>, providers: &[&str]) -> Option<Value> {
     let mut m = Map::new();
-    for p in ["tmdb", "tvdb", "imdb"] {
-        let Some(v) = play.id(p) else { continue };
+    for &p in providers {
+        let Some(v) = get(p) else { continue };
         if p == "imdb" {
             m.insert(p.into(), v.into());
         } else if let Ok(n) = v.parse::<u64>() {
@@ -239,9 +239,20 @@ fn push_body(plays: &[WatchPlay]) -> Value {
     let mut movies = Vec::new();
     // (show ids, season, [(episode, watched_at)]) in first-seen order.
     let mut shows: Vec<Show> = Vec::new();
+    // Episodes MDBList matches by their own tmdb or tvdb id.
+    let mut episodes = Vec::new();
     for p in plays {
-        let Some(ids) = ids_json(p) else { continue };
         let at = rfc3339(p.played_at_ms);
+        if p.season.is_some() || p.episode.is_some() {
+            let own = ids_json(|k| p.episode_id(k), &["tmdb", "tvdb"]);
+            if let Some(ids) = own {
+                episodes.push(json!({ "ids": ids, "watched_at": at }));
+                continue;
+            }
+        }
+        let Some(ids) = ids_json(|k| p.id(k), &["tmdb", "tvdb", "imdb"]) else {
+            continue;
+        };
         match (p.season, p.episode) {
             (None, None) => movies.push(json!({ "ids": ids, "watched_at": at })),
             (Some(s), Some(e)) => {
@@ -282,6 +293,9 @@ fn push_body(plays: &[WatchPlay]) -> Value {
             .collect();
         body.insert("shows".into(), shows.into());
     }
+    if !episodes.is_empty() {
+        body.insert("episodes".into(), episodes.into());
+    }
     Value::Object(body)
 }
 
@@ -315,8 +329,8 @@ fn parse_page(body: &Value, kind: &str, out: &mut Vec<WatchPlay>) {
         else {
             continue;
         };
-        let (ids, season, episode) = if kind == "movie" {
-            (external_ids(&item["movie"]["ids"]), None, None)
+        let (ids, season, episode, episode_ids) = if kind == "movie" {
+            (external_ids(&item["movie"]["ids"]), None, None, Vec::new())
         } else {
             let e = &item["episode"];
             let (Some(s), Some(n)) = (e["season"].as_u64(), e["number"].as_u64()) else {
@@ -326,11 +340,13 @@ fn parse_page(body: &Value, kind: &str, out: &mut Vec<WatchPlay>) {
                 external_ids(&e["show"]["ids"]),
                 Some(s as u32),
                 Some(n as u32),
+                external_ids(&e["ids"]),
             )
         };
         if !ids.is_empty() {
             out.push(WatchPlay {
                 ids,
+                episode_ids,
                 season,
                 episode,
                 played_at_ms: at,
@@ -361,9 +377,13 @@ fn parse_journal(body: &Value, out: &mut Vec<WatchPlay>) {
             continue;
         };
         let ids = external_ids(&row["ids"]);
+        let episode_ids = external_ids(&json!({
+            "tmdb": row["episode_tmdb_id"], "tvdb": row["episode_tvdb_id"]
+        }));
         if !ids.is_empty() {
             out.push(WatchPlay {
                 ids,
+                episode_ids,
                 season,
                 episode,
                 played_at_ms: at,
@@ -438,11 +458,12 @@ mod tests {
         assert_eq!(out[0].season, None);
 
         let eps = json!({ "episodes": [{ "last_watched_at": "2025-10-21T12:00:00Z",
-            "episode": { "season": 2, "number": 5, "show": { "ids": { "tmdb": 1396, "tvdb": 81189 } } } }]});
+            "episode": { "season": 2, "number": 5, "ids": { "tmdb": 62085, "tvdb": null }, "show": { "ids": { "tmdb": 1396, "tvdb": 81189 } } } }]});
         let mut out = Vec::new();
         parse_page(&eps, "episode", &mut out);
         assert_eq!((out[0].season, out[0].episode), (Some(2), Some(5)));
         assert_eq!(out[0].id("tvdb"), Some("81189"));
+        assert_eq!(out[0].episode_id("tmdb"), Some("62085"));
     }
 
     #[test]
@@ -454,7 +475,7 @@ mod tests {
             { "category": "rated", "item_type": "movie", "status": "added", "action_at": "2025-10-22T00:00:00Z", "ids": { "tmdb": 2 } },
             { "category": "watched", "item_type": "show", "status": "added", "action_at": "2025-10-22T00:00:00Z", "ids": { "tmdb": 3 } },
             { "category": "watched", "item_type": "episode", "status": "added", "action_at": "2025-10-21T12:00:00Z",
-              "season": 2, "episode": 5, "ids": { "tmdb": 1396 } }
+              "season": 2, "episode": 5, "ids": { "tmdb": 1396 }, "episode_tmdb_id": 62085 }
         ]});
         let mut out = Vec::new();
         parse_journal(&body, &mut out);
@@ -462,6 +483,7 @@ mod tests {
         assert_eq!(out[0].played_at_ms, 1_761_048_000_000);
         assert_eq!((out[1].season, out[1].episode), (Some(2), Some(5)));
         assert_eq!(out[1].id("tmdb"), Some("1396"));
+        assert_eq!(out[1].episode_id("tmdb"), Some("62085"));
     }
 
     #[test]
@@ -490,24 +512,28 @@ mod tests {
         let plays = [
             WatchPlay {
                 ids: vec![id("tmdb", "272")],
+                episode_ids: vec![],
                 season: None,
                 episode: None,
                 played_at_ms: 1_761_048_000_000,
             },
             WatchPlay {
                 ids: vec![id("tmdb", "1396")],
+                episode_ids: vec![],
                 season: Some(1),
                 episode: Some(1),
                 played_at_ms: 1_761_048_000_000,
             },
             WatchPlay {
                 ids: vec![id("tmdb", "1396")],
+                episode_ids: vec![],
                 season: Some(1),
                 episode: Some(2),
                 played_at_ms: 1_761_048_000_000,
             },
             WatchPlay {
                 ids: vec![],
+                episode_ids: vec![],
                 season: None,
                 episode: None,
                 played_at_ms: 0,
@@ -526,5 +552,13 @@ mod tests {
         );
         assert_eq!(b["shows"][0]["seasons"][0]["episodes"][1]["number"], 2);
         assert_eq!(push_body(&plays[3..]), json!({}));
+
+        let own = WatchPlay {
+            episode_ids: vec![id("tmdb", "62085"), id("imdb", "tt1")],
+            ..plays[1].clone()
+        };
+        let b = push_body(&[own]);
+        assert_eq!(b["episodes"][0]["ids"], json!({ "tmdb": 62085 }));
+        assert!(b.get("shows").is_none());
     }
 }
