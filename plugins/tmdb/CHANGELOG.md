@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/fliks-app/plugins/compare/tmdb-v1.2.0...tmdb-v1.3.0) (2026-11-29)
+
+
+### Features
+
+* **tmdb,tvdb:** emit the episode external ids on season records ([#240](https://github.com/fliks-app/plugins/issues/240)) ([1b2e801](https://github.com/fliks-app/plugins/commit/1b2e8012a68b192785581bc8d6c6e59840fbae1f))
+
 ## [1.2.0](https://github.com/fliks-app/plugins/compare/tmdb-v1.1.0...tmdb-v1.2.0) (2026-11-29)
 
 
