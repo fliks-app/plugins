@@ -1,5 +1,6 @@
 //! Helpers shared by the provider plugins.
 pub mod book;
+pub mod certification;
 pub mod comic;
 #[cfg(feature = "golden")]
 pub mod golden;

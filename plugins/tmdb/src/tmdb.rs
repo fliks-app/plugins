@@ -4,6 +4,7 @@ use crate::map::{
     str_lower_or, text, text_or_null, year_of,
 };
 use fliks_plugin_sdk_provider::{Lang, ProviderError};
+use provider_common::certification::certifications;
 use serde_json::{Map, Value, json};
 
 pub const IMAGE_URL: &str = "https://image.tmdb.org/t/p";
@@ -143,7 +144,7 @@ impl<H: Http> Tmdb<H> {
         let (path, append) = if tv {
             (
                 format!("/tv/{id}"),
-                "external_ids,images,credits,videos,keywords,alternative_titles",
+                "external_ids,images,content_ratings,credits,videos,keywords,alternative_titles",
             )
         } else {
             (
@@ -492,6 +493,10 @@ pub fn map_movie_details(d: &Value, lang: &Resolved) -> Value {
         arr(get(d, "release_dates"), "results"),
         &lang.release_priority,
     );
+    o.insert(
+        "certifications".into(),
+        movie_certifications(arr(get(d, "release_dates"), "results")),
+    );
     let imdb = match get(get(d, "external_ids"), "imdb_id") {
         Value::Null => nn(d, "imdb_id"),
         x => x.clone(),
@@ -548,6 +553,14 @@ pub fn map_movie_details(d: &Value, lang: &Resolved) -> Value {
 pub fn map_tv_details(d: &Value, lang: &Resolved) -> Value {
     let mut o = common_details(d, lang, true);
     let ext = get(d, "external_ids");
+    o.insert(
+        "certifications".into(),
+        certifications(
+            arr(get(d, "content_ratings"), "results")
+                .iter()
+                .filter_map(|r| Some((text(r, "iso_3166_1")?, text(r, "rating")?))),
+        ),
+    );
     o.insert("tvdbId".into(), nn(ext, "tvdb_id"));
     o.insert("imdbId".into(), nn(ext, "imdb_id"));
     o.insert("title".into(), nn(d, "name"));
@@ -707,6 +720,17 @@ pub fn alternative_titles(raw: &[Value], d: &Value, primary: &str, original: &st
         out.push(Value::from(t));
     }
     out
+}
+
+/// Per country, the first non-empty certification among its release dates.
+fn movie_certifications(results: &[Value]) -> Value {
+    certifications(results.iter().filter_map(|c| {
+        let country = text(c, "iso_3166_1")?;
+        let cert = arr(c, "release_dates")
+            .iter()
+            .find_map(|rd| text(rd, "certification").filter(|v| !v.trim().is_empty()))?;
+        Some((country, cert))
+    }))
 }
 
 /// `(inCinemas, digitalRelease, physicalRelease)`: countries by priority, the first carrying a type wins.

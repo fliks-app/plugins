@@ -3,6 +3,7 @@ use crate::map::{
     arr, get, image, js_parse_int, nn, or, pluck, put, score, str_lower_or, text, year_of,
 };
 use fliks_plugin_sdk_provider::ProviderError;
+use provider_common::certification::certifications;
 use provider_common::lang::normalize_language_code;
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
@@ -648,6 +649,14 @@ pub fn map_details(m: &Value, tv: bool, code: &str) -> Value {
             get(m, "name").as_str().unwrap_or_default(),
         )
         .into(),
+    );
+    o.insert(
+        "certifications".into(),
+        certifications(
+            arr(m, "contentRatings")
+                .iter()
+                .filter_map(|r| Some((text(r, "country")?, text(r, "name")?))),
+        ),
     );
     o.insert("tmdbCollectionId".into(), Value::Null);
     o.insert("tmdbCollectionName".into(), Value::Null);
