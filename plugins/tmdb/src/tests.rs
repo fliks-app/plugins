@@ -287,7 +287,7 @@ fn series_details_follow_the_server_mapping() {
     assert!(has(
         &query,
         "append_to_response",
-        "external_ids,images,credits,videos,keywords,alternative_titles"
+        "external_ids,images,content_ratings,credits,videos,keywords,alternative_titles"
     ));
     assert_eq!(d["mediaType"], "series");
     assert_eq!(d["title"], "Sample Show");
