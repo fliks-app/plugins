@@ -250,7 +250,7 @@ pub fn recording_score(r: &Value, text: &str) -> f64 {
 }
 
 /// Higher is better: the search score first, then what the owner of a library wants first.
-pub fn score(g: &Value, text: &str, popularity: Option<f64>) -> f64 {
+pub fn score(g: &Value, text: &str) -> f64 {
     let exact = s(g, "title").is_some_and(|t| t.to_lowercase() == text.trim().to_lowercase());
     let primary = match lower(g, "primary-type").as_deref() {
         Some("album") => 30.0,
@@ -270,11 +270,7 @@ pub fn score(g: &Value, text: &str, popularity: Option<f64>) -> f64 {
     } else {
         -15.0
     };
-    base + if exact { 100.0 } else { 0.0 }
-        + primary
-        + releases
-        + secondary
-        + popularity.map_or(0.0, |p| (1.0 + p).ln() * 5.0)
+    base + if exact { 100.0 } else { 0.0 } + primary + releases + secondary
 }
 
 /// The medium kind of a MusicBrainz format name.
