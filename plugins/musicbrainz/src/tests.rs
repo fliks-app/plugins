@@ -182,20 +182,52 @@ fn author_id_wins_over_the_author_name() {
 }
 
 #[test]
-fn listenbrainz_popularity_lifts_a_hit_and_is_reported() {
-    let h = Fake {
-        popularity: Some(json!([
-            {"release_group_mbid": "33333333-3333-4333-8333-333333333333", "total_listen_count": 9_000_000.0},
-        ])),
-        ..Fake::default()
+fn listenbrainz_popularity_is_reported_not_ranked() {
+    let pop = |n: f64| {
+        Some(json!([
+            {"release_group_mbid": "33333333-3333-4333-8333-333333333333", "total_listen_count": n},
+            {"release_group_mbid": "22222222-2222-4222-8222-222222222222", "total_listen_count": 1.0},
+        ]))
     };
-    let hits = search(&h, "Placeholder Album", None, None, None, None, 1).unwrap();
+    let run = |n| {
+        let h = Fake {
+            popularity: pop(n),
+            ..Fake::default()
+        };
+        search(&h, "Placeholder Album", None, None, None, None, 1).unwrap()
+    };
+    let (a, b) = (run(9_000_000.0), run(0.0));
+    assert_eq!(ids(&a), ids(&b));
+    assert_eq!(a[1]["popularity"], 9_000_000.0);
+    assert_eq!(b[1]["popularity"], 0.0);
+}
+
+#[test]
+fn a_pool_ranks_the_same_on_every_page() {
+    let g = |i: usize| json!({"id": format!("{i:08x}-0000-4000-8000-000000000000"), "title": "Same", "score": 100});
+    let pool: Vec<Value> = (0..60).rev().map(g).collect();
+    let page = |skip, n: f64| {
+        let h = Fake {
+            popularity: Some(json!([
+                {"release_group_mbid": format!("{:08x}-0000-4000-8000-000000000000", 59), "total_listen_count": n},
+            ])),
+            ..Fake::default()
+        };
+        hits(&pool, "same", skip, &h)
+    };
+    let first: Vec<Value> = page(0, 0.0).into_iter().chain(page(25, 0.0)).collect();
+    let again: Vec<Value> = page(0, 1e9).into_iter().chain(page(25, 1e9)).collect();
+    let order = |v: &[Value]| {
+        v.iter()
+            .map(|a| a["externalId"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(order(&first), order(&again));
+    assert_eq!(first.len(), 50);
     assert_eq!(
-        hits[0]["externalId"],
-        "33333333-3333-4333-8333-333333333333"
+        first[0]["externalId"],
+        "00000000-0000-4000-8000-000000000000"
     );
-    assert_eq!(hits[0]["popularity"], 9_000_000.0);
-    assert!(hits[1].get("popularity").is_none());
 }
 
 #[test]
@@ -560,7 +592,7 @@ fn a_recording_is_listed_under_its_best_release_group_and_once_per_title() {
 fn an_exact_album_title_outranks_repeated_words() {
     let single = json!({"title": "Bad Bad", "score": 100, "primary-type": "Single", "count": 1});
     let album = json!({"title": "Bad", "score": 62, "primary-type": "Album", "count": 47});
-    assert!(map::score(&album, "bad", None) > map::score(&single, "bad", None));
+    assert!(map::score(&album, "bad") > map::score(&single, "bad"));
 }
 
 #[test]
@@ -580,7 +612,6 @@ fn an_exact_recording_on_an_official_album_comes_first() {
 fn a_known_album_beats_repeated_words_and_namesakes() {
     let h = Fake {
         search: Some(fx("search_bad.json")),
-        popularity: Some(fx("popularity_bad.json")),
         ..Fake::default()
     };
     let a = &search(&h, "bad", None, None, None, None, 1).unwrap()[0];

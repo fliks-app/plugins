@@ -87,21 +87,21 @@ fn page_of(ranked: Vec<Value>, skip: usize) -> Vec<Value> {
     ranked.into_iter().skip(skip).take(HITS as usize).collect()
 }
 
-fn hits(groups: &[Value], text: &str, h: &impl Http) -> Vec<Value> {
-    let ids: Vec<String> = groups
+/// The page of `groups` after `skip`, ranked on the response alone so pages of one pool agree.
+/// ListenBrainz popularity is only reported on the returned hits.
+pub(crate) fn hits(groups: &[Value], text: &str, skip: usize, h: &impl Http) -> Vec<Value> {
+    let mut ranked: Vec<(f64, String, &Value)> = groups
         .iter()
-        .filter_map(|g| map::uuid(g["id"].as_str()?))
+        .filter(|g| map::album(g, None).is_some())
+        .filter_map(|g| Some((map::score(g, text), map::uuid(g["id"].as_str()?)?, g)))
         .collect();
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let page: Vec<_> = ranked.into_iter().skip(skip).take(HITS as usize).collect();
+    let ids: Vec<String> = page.iter().map(|(_, id, _)| id.clone()).collect();
     let pop = popularity(h, &ids);
-    let mut ranked: Vec<(f64, Value)> = groups
-        .iter()
-        .filter_map(|g| {
-            let p = pop.get(g["id"].as_str()?).copied();
-            Some((map::score(g, text, p), map::album(g, p)?))
-        })
-        .collect();
-    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
-    ranked.into_iter().map(|(_, a)| a).collect()
+    page.into_iter()
+        .filter_map(|(_, id, g)| map::album(g, pop.get(&id).copied()))
+        .collect()
 }
 
 fn artist_groups(h: &impl Http, id: &str, page: u32) -> R<Vec<Value>> {
@@ -114,7 +114,7 @@ fn artist_groups(h: &impl Http, id: &str, page: u32) -> R<Vec<Value>> {
             ("offset", ((page.max(1) - 1) * HITS).to_string()),
         ],
     )?;
-    Ok(hits(&array(&body, "release-groups"), "", h))
+    Ok(hits(&array(&body, "release-groups"), "", 0, h))
 }
 
 /// The group a release belongs to, as an album.
@@ -182,10 +182,7 @@ pub fn search(
             ("offset", offset.to_string()),
         ],
     )?;
-    Ok(page_of(
-        hits(&array(&body, "release-groups"), name, h),
-        skip,
-    ))
+    Ok(hits(&array(&body, "release-groups"), name, skip, h))
 }
 
 /// The artists matching `text`, in the search's own order.
