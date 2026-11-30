@@ -178,7 +178,7 @@ fn the_language_follows_the_resolved_locale() {
 fn search_maps_the_results_and_passes_the_year() {
     let body = include_str!("../tests/fixtures/search_tv.json");
     let t = tmdb(move |_| ok(body));
-    let found = run(t.search(true, "sample", Some(2008), &en())).unwrap();
+    let found = run(t.search(true, "sample", Some(2008), 1, &en())).unwrap();
     let (path, query) = asked(&t, 0);
     assert_eq!(path, "/search/tv");
     assert!(has(&query, "query", "sample") && has(&query, "language", "en-US"));
@@ -195,7 +195,7 @@ fn search_maps_the_results_and_passes_the_year() {
         })
     );
     let t = tmdb(|_| ok(r#"{"results":[]}"#));
-    run(t.search(false, "x", Some(1999), &en())).unwrap();
+    run(t.search(false, "x", Some(1999), 1, &en())).unwrap();
     assert!(has(&asked(&t, 0).1, "year", "1999"));
     assert_eq!(asked(&t, 0).0, "/search/movie");
 }
@@ -203,7 +203,7 @@ fn search_maps_the_results_and_passes_the_year() {
 #[test]
 fn a_search_without_results_fails_like_the_node_client() {
     let t = tmdb(|_| ok("{}"));
-    let e = run(t.search(false, "x", None, &en())).unwrap_err();
+    let e = run(t.search(false, "x", None, 1, &en())).unwrap_err();
     assert!(matches!(e, ProviderError::Upstream(u) if u.status.is_none()));
 }
 
@@ -533,6 +533,25 @@ fn discover_keeps_the_integers_and_drops_the_nan_and_zero() {
             ("with_genres", "28"),
         ])
     );
+}
+
+#[test]
+fn search_sends_the_page_only_past_the_first() {
+    let t = tmdb(|_| ok(r#"{"results":[]}"#));
+    run(t.search(false, "x", None, 1, &en())).unwrap();
+    run(t.search(false, "x", None, 3, &en())).unwrap();
+    assert!(!asked(&t, 0).1.iter().any(|(k, _)| k == "page"));
+    assert!(has(&asked(&t, 1).1, "page", "3"));
+}
+
+#[test]
+fn discover_sends_the_page_only_from_two_to_500() {
+    let t = tmdb(|_| ok(r#"{"results":[]}"#));
+    for (i, page) in ["2", "abc", "1", "501"].iter().enumerate() {
+        run(t.list(false, "discover", &pairs(&[("page", page)]), &en())).unwrap();
+        assert_eq!(has(&asked(&t, i).1, "page", page), i == 0);
+        assert_eq!(asked(&t, i).1.iter().any(|(k, _)| k == "page"), i == 0);
+    }
 }
 
 #[test]

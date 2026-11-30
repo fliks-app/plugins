@@ -91,9 +91,13 @@ impl<H: Http> Tmdb<H> {
         tv: bool,
         query: &str,
         year: Option<i32>,
+        page: u32,
         lang: &Resolved,
     ) -> Result<Vec<Value>> {
         let mut params = q(&[("query", query), ("language", &lang.locale)]);
+        if (2..=MAX_PAGE).contains(&page) {
+            params.push(("page".into(), page.to_string()));
+        }
         if let Some(y) = year {
             let key = if tv { "first_air_date_year" } else { "year" };
             params.push((key.into(), y.to_string()));
@@ -306,8 +310,11 @@ fn param<'a>(params: &'a [(String, String)], key: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
-/// The `/discover/{movie,tv}` query of the list params `genres`, `sort`, `voteGte`, `yearGte`
-/// and `yearLte`; an empty or non-numeric value is dropped.
+/// TMDB serves no page past 500.
+const MAX_PAGE: u32 = 500;
+
+/// The `/discover/{movie,tv}` query of the list params `genres`, `sort`, `voteGte`, `yearGte`,
+/// `yearLte` and `page`; an empty or non-numeric value is dropped.
 fn discover_params(params: &[(String, String)], lang: &Resolved, tv: bool) -> Query {
     let given = |k: &str| param(params, k).filter(|s| !s.is_empty());
     let int = |k: &str| given(k).and_then(js_parse_int).filter(|n| *n != 0);
@@ -348,6 +355,9 @@ fn discover_params(params: &[(String, String)], lang: &Resolved, tv: bool) -> Qu
     }
     if let Some(y) = int("yearLte") {
         p.push((lte.into(), format!("{y}-12-31")));
+    }
+    if let Some(n) = int("page").filter(|n| (2..=MAX_PAGE as i64).contains(n)) {
+        p.push(("page".into(), n.to_string()));
     }
     p
 }
