@@ -256,7 +256,8 @@ fn series_details_follow_the_server_mapping() {
     assert_eq!(d["seasonCount"], 1);
     assert_eq!(d["releaseDate"], "2008-01-20");
     assert_eq!(d["status"], "ended");
-    assert_eq!(d["productionCountries"], json!(["usa"]));
+    assert_eq!(d["productionCountries"], json!(["US"]));
+    assert_eq!(d["originalLanguage"], "en");
     assert_eq!(d["productionCompanies"], json!(["Network A", "Studio A"]));
     assert_eq!(
         d["cast"],
@@ -310,6 +311,8 @@ fn movie_details_follow_the_server_mapping() {
         (&json!(63000000), &Value::Null)
     );
     assert_eq!(d["productionCompanies"], json!(["Company B", "Studio B"]));
+    assert_eq!(d["productionCountries"], json!(["US"]));
+    assert_eq!(d["originalLanguage"], "en");
     assert_eq!(d["seasonCount"], Value::Null);
 }
 

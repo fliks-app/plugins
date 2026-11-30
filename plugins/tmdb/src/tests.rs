@@ -233,6 +233,8 @@ fn movie_details_follow_the_server_mapping() {
     assert_eq!(d["tagline"], "A tagline.");
     assert_eq!(d["genres"], json!(["Action", "Science Fiction"]));
     assert_eq!(d["genreIds"], json!([28, 878]));
+    assert_eq!(d["productionCountries"], json!(["US"]));
+    assert_eq!(d["originalLanguage"], "en");
     assert_eq!(d["posterUrl"], format!("{img}/w500/poster1001.jpg"));
     assert_eq!(d["logoUrl"], format!("{img}/original/logo_en.png"));
     assert_eq!(

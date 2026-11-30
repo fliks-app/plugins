@@ -2,6 +2,7 @@
 pub mod book;
 pub mod certification;
 pub mod comic;
+pub mod country;
 #[cfg(feature = "golden")]
 pub mod golden;
 pub mod http;
