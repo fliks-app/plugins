@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/fliks-app/plugins/compare/musicbrainz-v1.0.1...musicbrainz-v1.0.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **musicbrainz:** rank the album pool without live popularity ([#253](https://github.com/fliks-app/plugins/issues/253)) ([4b2a3eb](https://github.com/fliks-app/plugins/commit/4b2a3eb2c433e39588894cb5e796ef104d5e59d0))
+
 ## [1.0.1](https://github.com/fliks-app/plugins/compare/musicbrainz-v1.0.0...musicbrainz-v1.0.1) (2026-11-22)
 
 
