@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/fliks-app/plugins/compare/tmdb-v1.3.1...tmdb-v1.4.0) (2026-11-30)
+
+
+### Features
+
+* **tmdb,tvdb:** emit ISO country and language codes ([#247](https://github.com/fliks-app/plugins/issues/247)) ([ca5cce2](https://github.com/fliks-app/plugins/commit/ca5cce2a874bd057b3e85e842d359fcb07f675d3))
+
 ## [1.3.1](https://github.com/fliks-app/plugins/compare/tmdb-v1.3.0...tmdb-v1.3.1) (2026-11-29)
 
 
