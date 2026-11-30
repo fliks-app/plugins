@@ -87,7 +87,8 @@ fn json(v: impl Into<Value>) -> Res<String> {
 
 impl MetadataProvider for Provider {
     fn search(q: SearchQuery, lang: Lang) -> Res<String> {
-        let found = block_on(client().search(tv(&q.kind), &q.query, q.year, &Resolved::of(&lang)))?;
+        let found =
+            block_on(client().search(tv(&q.kind), &q.query, q.year, q.page, &Resolved::of(&lang)))?;
         json(found)
     }
 
