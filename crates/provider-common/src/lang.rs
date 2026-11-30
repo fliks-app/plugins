@@ -252,3 +252,23 @@ const ISO_639_2_TO_1: &[(&str, &str)] = &[
     ("zho", "zh"),
     ("zul", "zu"),
 ];
+
+/// Canonical original-language code; `None` for the "no language" markers (`und`, `xx`, `zxx`).
+pub fn original_language(raw: &str) -> Option<String> {
+    let code = normalize_language_code(Some(raw));
+    (!matches!(code.as_str(), "und" | "xx" | "zxx")).then_some(code)
+}
+
+#[cfg(test)]
+mod original_language_tests {
+    use super::original_language;
+
+    #[test]
+    fn folds_to_iso_639_1_and_drops_no_language() {
+        assert_eq!(original_language("eng").as_deref(), Some("en"));
+        assert_eq!(original_language("ja").as_deref(), Some("ja"));
+        for raw in ["", "und", "xx", "zxx"] {
+            assert_eq!(original_language(raw), None, "{raw}");
+        }
+    }
+}

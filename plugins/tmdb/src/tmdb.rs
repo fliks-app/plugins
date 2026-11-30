@@ -5,6 +5,8 @@ use crate::map::{
 };
 use fliks_plugin_sdk_provider::{Lang, ProviderError};
 use provider_common::certification::certifications;
+use provider_common::country::country_code;
+use provider_common::lang::original_language;
 use provider_common::titles;
 use serde_json::{Map, Value, json};
 
@@ -467,7 +469,12 @@ fn common_details(d: &Value, lang: &Resolved, tv: bool) -> Map<String, Value> {
     o.insert("genres".into(), pluck(arr(d, "genres"), "name").into());
     o.insert("genreIds".into(), pluck(arr(d, "genres"), "id").into());
     o.insert("mediaType".into(), kind_name(tv).into());
-    o.insert("originalLanguage".into(), nn(d, "original_language"));
+    o.insert(
+        "originalLanguage".into(),
+        text(d, "original_language")
+            .and_then(original_language)
+            .map_or(Value::Null, Value::from),
+    );
     o.insert("voteCount".into(), nn(d, "vote_count"));
     o.insert("popularity".into(), nn(d, "popularity"));
     o.insert("tagline".into(), text_or_null(d, "tagline"));
@@ -525,7 +532,11 @@ pub fn map_movie_details(d: &Value, lang: &Resolved) -> Value {
     o.insert("revenue".into(), num_or_null(d, "revenue"));
     o.insert(
         "productionCountries".into(),
-        pluck(arr(d, "production_countries"), "name").into(),
+        arr(d, "production_countries")
+            .iter()
+            .filter_map(|c| text(c, "iso_3166_1").and_then(country_code))
+            .collect::<Vec<_>>()
+            .into(),
     );
     o.insert(
         "productionCompanies".into(),
@@ -592,7 +603,11 @@ pub fn map_tv_details(d: &Value, lang: &Resolved) -> Value {
     );
     o.insert(
         "productionCountries".into(),
-        or(d, "origin_country", json!([])),
+        arr(d, "origin_country")
+            .iter()
+            .filter_map(|c| c.as_str().and_then(country_code))
+            .collect::<Vec<_>>()
+            .into(),
     );
     let companies: Vec<Value> = pluck(arr(d, "networks"), "name")
         .into_iter()

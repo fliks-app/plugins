@@ -27,6 +27,13 @@
     ],
     "originalLanguage": "eng",
     "originalCountry": "usa",
+    "production_countries": [
+      {
+        "id": 1,
+        "country": "usa",
+        "name": "United States"
+      }
+    ],
     "genres": [
       {
         "name": "Action"

@@ -4,7 +4,8 @@ use crate::map::{
 };
 use fliks_plugin_sdk_provider::ProviderError;
 use provider_common::certification::certifications;
-use provider_common::lang::normalize_language_code;
+use provider_common::country::country_code;
+use provider_common::lang::{normalize_language_code, original_language};
 use provider_common::titles;
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
@@ -654,7 +655,12 @@ pub fn map_details(m: &Value, tv: bool, code: &str) -> Value {
     );
     o.insert("tmdbCollectionId".into(), Value::Null);
     o.insert("tmdbCollectionName".into(), Value::Null);
-    o.insert("originalLanguage".into(), nn(m, "originalLanguage"));
+    o.insert(
+        "originalLanguage".into(),
+        text(m, "originalLanguage")
+            .and_then(original_language)
+            .map_or(Value::Null, Value::from),
+    );
     o.insert("episodeCount".into(), Value::Null);
     if tv {
         series_fields(&mut o, m);
@@ -726,14 +732,10 @@ fn series_fields(o: &mut Map<String, Value>, m: &Value) {
         "status".into(),
         series_status(get(get(m, "status"), "name").as_str().unwrap_or_default()).into(),
     );
-    let country = get(m, "originalCountry");
+    let country = text(m, "originalCountry").and_then(country_code);
     o.insert(
         "productionCountries".into(),
-        if country.as_str().is_some_and(|c| !c.is_empty()) {
-            json!([country])
-        } else {
-            json!([])
-        },
+        json!(country.into_iter().collect::<Vec<_>>()),
     );
     let companies: Vec<Value> = pluck(arr(m, "networks"), "name")
         .into_iter()
@@ -777,7 +779,11 @@ fn movie_fields(o: &mut Map<String, Value>, m: &Value) {
     o.insert("revenue".into(), int("boxOffice"));
     o.insert(
         "productionCountries".into(),
-        pluck(arr(m, "production_countries"), "name").into(),
+        arr(m, "production_countries")
+            .iter()
+            .filter_map(|c| text(c, "country").and_then(country_code))
+            .collect::<Vec<_>>()
+            .into(),
     );
     let companies: Vec<Value> = pluck(arr(get(m, "companies"), "production"), "name")
         .into_iter()
