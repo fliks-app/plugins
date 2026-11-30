@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/fliks-app/plugins/compare/tmdb-v1.4.0...tmdb-v1.5.0) (2026-11-30)
+
+
+### Features
+
+* **tmdb:** honour the page of search and discover ([#251](https://github.com/fliks-app/plugins/issues/251)) ([e0f92cb](https://github.com/fliks-app/plugins/commit/e0f92cb365f98661b39def7b69d66abb833ae6ce))
+
 ## [1.4.0](https://github.com/fliks-app/plugins/compare/tmdb-v1.3.1...tmdb-v1.4.0) (2026-11-30)
 
 
