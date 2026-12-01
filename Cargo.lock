@@ -1317,7 +1317,7 @@ dependencies = [
 
 [[package]]
 name = "fk-plugin-download"
-version = "3.2.2"
+version = "3.2.3"
 dependencies = [
  "chrono",
  "fliks-plugin-manifest",

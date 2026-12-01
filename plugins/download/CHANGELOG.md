@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.3](https://github.com/fliks-app/plugins/compare/download-v3.2.2...download-v3.2.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **download:** save each release reference once per listing ([#255](https://github.com/fliks-app/plugins/issues/255)) ([3fecedf](https://github.com/fliks-app/plugins/commit/3fecedf4648fb8a5d6d65c68d0f0c082f9805052))
+
 ## [3.2.2](https://github.com/fliks-app/plugins/compare/download-v3.2.1...download-v3.2.2) (2026-11-29)
 
 
