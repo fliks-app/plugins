@@ -1055,6 +1055,13 @@ impl Report {
         }
     }
 
+    /// Records a whole-call refusal of the `sent` paths.
+    fn refuse_all(&mut self, sent: &[String], reason: &str) {
+        for p in sent {
+            self.mark(p, "refused", "host_refused", reason);
+        }
+    }
+
     /// Records what the host decided on the `sent` paths of one ingest.
     fn ingested(&mut self, sent: &[String], r: &IngestResult) {
         let placed = !r.imported.is_empty() || !r.already_present.is_empty();
@@ -1187,15 +1194,20 @@ fn import(
             source_label: h.source_title.clone(),
         }) {
             Ok(r) => r,
+            Err(e) if Error::from(e.clone()).is_unknown_outcome() => return Err(e.into()),
             Err(e) if family != base && !Error::from(e.clone()).is_unknown_outcome() => {
                 warn!(
                     "Import[{}]: the {} ingest failed: {e}",
                     h.source_title,
                     family_str(family)
                 );
+                rep.refuse_all(&sent, &Error::from(e.clone()).to_string());
                 continue;
             }
-            Err(e) => return Err(e.into()),
+            Err(e) => {
+                rep.refuse_all(&sent, &Error::from(e.clone()).to_string());
+                return Err(e.into());
+            }
         };
         rep.ingested(&sent, &result);
         rep.note(format!(

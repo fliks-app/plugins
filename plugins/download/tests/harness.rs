@@ -3002,7 +3002,7 @@ async fn add_book(h: &Harness, title: &str, library: &std::path::Path, families:
         .unwrap();
     let media: i32 = sqlx::query_scalar(
         r#"INSERT INTO media (title, type, year, monitored, "libraryId", "folderName", "metadataRefreshedAt")
-           VALUES ($1, 'book', 2020, true, $2, $1) RETURNING id"#,
+           VALUES ($1, 'book', 2020, true, $2, $1, now()) RETURNING id"#,
     )
     .bind(title)
     .bind(lib)
@@ -3256,6 +3256,16 @@ async fn the_rss_sweep_grabs_a_book_through_its_targets() {
     .await;
     assert_eq!(qbit.hits_to("/api/v2/torrents/add").len(), 1);
     let mut db = plugin_db(&h).await;
+    until("the grab's history row", MAX, async || {
+        let mut c = plugin_db(&h).await;
+        scalar_i64(
+            &mut c,
+            format!(r#"SELECT count(*) FROM "download_history" WHERE "mediaId" = {media}"#),
+        )
+        .await
+            > 0
+    })
+    .await;
     let family: Option<String> =
         sqlx::query_scalar(r#"SELECT "family" FROM "download_history" WHERE "mediaId" = $1"#)
             .bind(media as i32)

@@ -776,7 +776,9 @@ pub mod reports {
             only: Option<Vec<String>>,
         }
         let row: Option<Only> = first(
-            r#"UPDATE "import_reports" SET "only" = NULL WHERE "historyId" = $1 AND "only" IS NOT NULL RETURNING "only""#,
+            r#"UPDATE "import_reports" r SET "only" = NULL
+       FROM (SELECT "historyId", "only" FROM "import_reports" WHERE "historyId" = $1 AND "only" IS NOT NULL FOR UPDATE) o
+       WHERE r."historyId" = o."historyId" RETURNING o."only""#,
             &[int(id)],
         )?;
         Ok(row.and_then(|r| r.only))
