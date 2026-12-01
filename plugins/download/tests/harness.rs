@@ -1421,6 +1421,53 @@ async fn an_automatic_grab_is_refused_when_one_is_already_pending() {
     h.finish().await;
 }
 
+/// A replacing core still gets releases for a target that has a grab in flight; a plain sweep does not.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_replacing_search_ignores_the_pending_grab() {
+    use fliks_plugin_sdk::harness::fliks_server::plugins::Principal;
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let qbit = fake_qbit();
+    add_qbit(&h, &qbit).await;
+    let feed = one_item_feed("Some.Movie.2020.1080p.WEB");
+    let tracker = Stub::start(move |_, _, _| (200, vec![], feed.clone()));
+    route(&h, "pending.test", "10.77.0.1", 80, &tracker);
+    let mut db = plugin_db(&h).await;
+    add_indexer(
+        &mut db,
+        "pending",
+        json!({ "baseUrl": "http://pending.test/api", "apiKey": "k" }),
+    )
+    .await;
+    h.restart().await;
+    let media = add_movie(&h, "Some Movie").await;
+    // The profile allows WEBDL-1080p, so the release is eligible once the pending check is skipped.
+    sqlx::query(r#"UPDATE quality_profiles SET items = '[{"quality":{"id":16},"allowed":true}]'"#)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    let b = json!({
+        "downloadUrl": format!("magnet:?xt=urn:btih:{HASH}&dn=Some.Movie.2020.1080p"),
+        "force": true, "method": "auto",
+    });
+    assert_eq!(
+        h.proxy("POST", &format!("/{media}/grab"), Some(&b))
+            .await
+            .status,
+        200
+    );
+    let search = |query: &[(&str, &str)]| {
+        let mut r = request("GET", &format!("/{media}/releases"), query, b"");
+        r.principal = Principal::System;
+        let h = &h;
+        async move { body(&h.http(r).await.unwrap()).as_array().map(Vec::len) }
+    };
+    assert_eq!(search(&[]).await, Some(0), "a grab is pending");
+    assert_eq!(search(&[("replace", "1")]).await, Some(1));
+    h.finish().await;
+}
+
 /// qBittorrent that already holds a newer torrent of someone else, in a category Fliks does not
 /// manage, and files what it is sent under the category asked.
 fn qbit_with_a_foreign_torrent(foreign: &'static str) -> Stub {
