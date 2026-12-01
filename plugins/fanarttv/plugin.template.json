@@ -2,7 +2,7 @@
   "id": "fliks.fanarttv",
   "pluginApi": 3,
   "name": "Fanart.tv",
-  "fliks": ">=7.0.0 <8.0.0",
+  "fliks": ">=7.4.0 <8.0.0",
   "author": "Fliks",
   "description": "Artist images and album covers from Fanart.tv by MusicBrainz id, movie and show artwork by TMDB and TVDB id.",
   "license": "AGPL-3.0-or-later",
