@@ -1442,6 +1442,11 @@ async fn a_replacing_search_ignores_the_pending_grab() {
     .await;
     h.restart().await;
     let media = add_movie(&h, "Some Movie").await;
+    // The profile allows WEBDL-1080p, so the release is eligible once the pending check is skipped.
+    sqlx::query(r#"UPDATE quality_profiles SET items = '[{"quality":{"id":16},"allowed":true}]'"#)
+        .execute(&h.pool)
+        .await
+        .unwrap();
     let b = json!({
         "downloadUrl": format!("magnet:?xt=urn:btih:{HASH}&dn=Some.Movie.2020.1080p"),
         "force": true, "method": "auto",
