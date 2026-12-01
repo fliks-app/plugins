@@ -262,6 +262,14 @@ fn reference_of(raw: &Release) -> String {
     )
 }
 
+/// The first position of each reference not in `seen`: one upsert statement cannot touch a row twice.
+fn unseen(refs: &[String], seen: &HashSet<String>) -> Vec<usize> {
+    let mut once = HashSet::new();
+    (0..refs.len())
+        .filter(|&i| !seen.contains(&refs[i]) && once.insert(&refs[i]))
+        .collect()
+}
+
 /// Stores each release's reference, then renders them all; `downloadUrl` holds the reference.
 pub fn wire(ranked: &[Ranked]) -> R<Vec<Value>> {
     wire_new(ranked, &mut HashSet::new())
@@ -270,15 +278,13 @@ pub fn wire(ranked: &[Ranked]) -> R<Vec<Value>> {
 /// Like `wire`, saving only the references not in `seen` (which it then fills).
 fn wire_new(ranked: &[Ranked], seen: &mut HashSet<String>) -> R<Vec<Value>> {
     let refs: Vec<String> = ranked.iter().map(|r| reference_of(&r.raw)).collect();
-    let fresh: Vec<release_refs::Entry> = ranked
-        .iter()
-        .zip(&refs)
-        .filter(|(_, reference)| !seen.contains(*reference))
-        .map(|(r, reference)| release_refs::Entry {
-            reference: reference.clone(),
-            download_url: r.raw.download_url.clone(),
-            title: r.raw.title.clone(),
-            indexer_id: r.raw.indexer_id,
+    let fresh: Vec<release_refs::Entry> = unseen(&refs, seen)
+        .into_iter()
+        .map(|i| release_refs::Entry {
+            reference: refs[i].clone(),
+            download_url: ranked[i].raw.download_url.clone(),
+            title: ranked[i].raw.title.clone(),
+            indexer_id: ranked[i].raw.indexer_id,
         })
         .collect();
     release_refs::save(&fresh)?;
@@ -1425,6 +1431,13 @@ fn collect_feed(asks: &mut Asks) -> R<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_release_listed_twice_is_saved_once() {
+        let refs: Vec<String> = ["a", "b", "a", "c", "b"].map(String::from).into();
+        let seen = HashSet::from(["c".to_string()]);
+        assert_eq!(unseen(&refs, &seen), [0, 1]);
+    }
 
     #[test]
     fn a_title_names_at_most_one_family() {
