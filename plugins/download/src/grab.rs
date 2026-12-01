@@ -1131,20 +1131,21 @@ fn recheck(target: &Target, media: Media, own: Option<&str>) -> R<()> {
 
 /// What the core's sweep asks of a provider: the releases this one would grab for the target, best
 /// first. Nothing while automatic acquisition is paused, no client is set up, the media wants nothing
-/// or a grab of its own is pending.
+/// or a grab of its own is pending (unless `replace`: the core is swapping that grab out).
 pub fn search_auto(
     media_id: u32,
     group_id: Option<u32>,
     item_id: Option<u32>,
     family: Option<Family>,
     language: Option<&str>,
+    replace: bool,
 ) -> R<Vec<Ranked>> {
     if config::auto_acquisition_paused("Search").map_err(Error::Other)? || pick_client()?.is_none()
     {
         return Ok(vec![]);
     }
     let (target, _) = load_target(media_id, group_id, item_id, family, language)?;
-    if let Some(blocking) = pending(&target)? {
+    if !replace && let Some(blocking) = pending(&target)? {
         info!(
             "Search #{media_id} \"{}\": a grab is already pending (\"{blocking}\")",
             target.title

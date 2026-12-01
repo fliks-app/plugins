@@ -178,7 +178,8 @@ fn search_releases(r: &Request) -> R<Response> {
     };
     // The core's sweep (no user): what this provider would grab, from the auto-search indexers.
     let releases = if matches!(r.principal, Principal::System) {
-        grab::search_auto(media, group, item, family, r.query("language"))?
+        let replace = matches!(r.query("replace"), Some("1" | "true"));
+        grab::search_auto(media, group, item, family, r.query("language"), replace)?
     } else {
         grab::search_releases(
             media,
