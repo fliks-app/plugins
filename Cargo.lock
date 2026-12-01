@@ -277,6 +277,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "bitstream-io"
+version = "4.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7eff00be299a18769011411c9def0d827e8f2d7bf0c3dbf53633147a8867fd1f"
+dependencies = [
+ "no_std_io2",
+]
+
+[[package]]
+name = "bitvec"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ddcec3d12c579d40898fe0a9a358a803c23e9c52ca3c425707f81c9436211837"
+dependencies = [
+ "funty",
+ "radium",
+ "tap",
+ "wyz",
+]
+
+[[package]]
+name = "bitvec_helpers"
+version = "4.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "52e5938870db620c26a8f329f5735aa3450cedd30f4a4bb98475b1b076d8edae"
+dependencies = [
+ "bitstream-io",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1012,6 +1042,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "dolby_vision"
+version = "3.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9a5f4ca7214c0353837ad9f9f7ac48df4da212aa0333b1adf5a515f1bae1e171"
+dependencies = [
+ "anyhow",
+ "bitvec",
+ "bitvec_helpers",
+ "crc",
+ "tinyvec",
+]
+
+[[package]]
 name = "dotenvy"
 version = "0.15.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1496,9 +1539,10 @@ dependencies = [
 
 [[package]]
 name = "fliks-engine-core"
-version = "1.30.4"
-source = "git+https://github.com/fliks-app/engine?tag=v1.30.4#771427955c933e15a741a70303247695960eec33"
+version = "1.36.1"
+source = "git+https://github.com/fliks-app/engine?tag=v1.36.1#1e4787879077dea7e738e4039e31933bc42e3aa2"
 dependencies = [
+ "dolby_vision",
  "serde",
  "serde_json",
  "unicode-normalization",
@@ -1507,8 +1551,8 @@ dependencies = [
 
 [[package]]
 name = "fliks-plugin-manifest"
-version = "7.2.1"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.2.1#56c7b84795a627738af39455375918e2010d6779"
+version = "7.4.0"
+source = "git+https://github.com/fliks-app/fliks?tag=v7.4.0#e85184cc89665a32d28bdf6d79f804b00c739ff4"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek 3.0.0",
@@ -1525,7 +1569,7 @@ dependencies = [
 [[package]]
 name = "fliks-plugin-route"
 version = "0.1.0"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.2.1#56c7b84795a627738af39455375918e2010d6779"
+source = "git+https://github.com/fliks-app/fliks?tag=v7.4.0#e85184cc89665a32d28bdf6d79f804b00c739ff4"
 dependencies = [
  "fancy-regex",
 ]
@@ -1533,7 +1577,7 @@ dependencies = [
 [[package]]
 name = "fliks-plugin-sdk"
 version = "0.1.0"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.2.1#56c7b84795a627738af39455375918e2010d6779"
+source = "git+https://github.com/fliks-app/fliks?tag=v7.4.0#e85184cc89665a32d28bdf6d79f804b00c739ff4"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1557,17 +1601,19 @@ dependencies = [
 [[package]]
 name = "fliks-plugin-sdk-provider"
 version = "0.1.0"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.2.1#56c7b84795a627738af39455375918e2010d6779"
+source = "git+https://github.com/fliks-app/fliks?tag=v7.4.0#e85184cc89665a32d28bdf6d79f804b00c739ff4"
 dependencies = [
  "fliks-plugin-sdk",
+ "serde",
+ "serde_json",
  "wasip2",
  "wit-bindgen 0.63.0",
 ]
 
 [[package]]
 name = "fliks-server"
-version = "7.2.1"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.2.1#56c7b84795a627738af39455375918e2010d6779"
+version = "7.4.0"
+source = "git+https://github.com/fliks-app/fliks?tag=v7.4.0#e85184cc89665a32d28bdf6d79f804b00c739ff4"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1597,6 +1643,7 @@ dependencies = [
  "httpdate",
  "hyper",
  "hyper-util",
+ "if-addrs",
  "image",
  "jsonwebtoken",
  "kepub",
@@ -1641,8 +1688,8 @@ dependencies = [
 
 [[package]]
 name = "fliks_domain"
-version = "7.2.1"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.2.1#56c7b84795a627738af39455375918e2010d6779"
+version = "7.4.0"
+source = "git+https://github.com/fliks-app/fliks?tag=v7.4.0#e85184cc89665a32d28bdf6d79f804b00c739ff4"
 dependencies = [
  "chrono",
  "encoding_rs",
@@ -1706,6 +1753,12 @@ dependencies = [
  "rustix",
  "windows-sys 0.52.0",
 ]
+
+[[package]]
+name = "funty"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e6d5a32815ae3f33302d95fdcb2ce17862f8c65363dcfd29360480ba1001fc9c"
 
 [[package]]
 name = "futures"
@@ -2272,6 +2325,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2417,8 +2480,8 @@ dependencies = [
 
 [[package]]
 name = "kepub"
-version = "7.2.1"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.2.1#56c7b84795a627738af39455375918e2010d6779"
+version = "7.4.0"
+source = "git+https://github.com/fliks-app/fliks?tag=v7.4.0#e85184cc89665a32d28bdf6d79f804b00c739ff4"
 dependencies = [
  "encoding_rs",
  "percent-encoding",
@@ -2728,6 +2791,15 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+]
+
+[[package]]
+name = "no_std_io2"
+version = "0.9.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "418abd1b6d34fbf6cae440dc874771b0525a604428704c76e48b29a5e67b8003"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
@@ -3267,6 +3339,12 @@ name = "r-efi"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+
+[[package]]
+name = "radium"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc33ff2d4973d518d823d61aa239014831e521c75da58e3df4840d3f47749d09"
 
 [[package]]
 name = "rand"
@@ -4120,6 +4198,12 @@ dependencies = [
  "quote",
  "syn 3.0.9",
 ]
+
+[[package]]
+name = "tap"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "55937e1799185b12863d447f42597ed69d9928686b8d88a1df17376a097d8369"
 
 [[package]]
 name = "target-lexicon"
@@ -5449,6 +5533,15 @@ checksum = "153db9b65508bf6c2efe26617169840c03671ba5719a35868db7682a5261f7d4"
 dependencies = [
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "wyz"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05f360fc0b24296329c78fda852a1e9ae82de9cf7b27dae4b7f62f118f77b9ed"
+dependencies = [
+ "tap",
 ]
 
 [[package]]
