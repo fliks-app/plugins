@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/fliks-app/plugins/compare/bnf-v1.0.0...bnf-v1.1.0) (2026-12-02)
+
+
+### Features
+
+* **bookinfo:** add the bookinfo book works and series listing plugin ([#234](https://github.com/fliks-app/plugins/issues/234)) ([2e431d0](https://github.com/fliks-app/plugins/commit/2e431d00d6809bbee87c95606a856b376bd66a8b))
+
 ## [1.0.0](https://github.com/fliks-app/plugins/compare/bnf-v0.3.1...bnf-v1.0.0) (2026-11-19)
 
 
