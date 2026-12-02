@@ -280,7 +280,7 @@ fn template_matches_the_published_manifest() {
         ),
         (
             &json!(3),
-            &json!(">=7.4.0 <8.0.0"),
+            &json!(">=7.5.0 <8.0.0"),
             &json!("wasm"),
             &json!({ "internal": true })
         )

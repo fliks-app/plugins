@@ -12,9 +12,9 @@ use crate::grab::{
 };
 use crate::util::{decode_html_entities, js_number, now_ms, parse_date_ms};
 use fliks_plugin_sdk::bindings::fliks::plugin::types::{
-    AcquisitionEvent, Failed, Family, GrabMethod, Imported, IngestRequest, IngestResult,
-    QueueEntry, QueueState, RefusalClass, ResolveQuery, SkipReason, StalledRemoved, TransferMode,
-    UnitRef, WantDecision,
+    AcquisitionEvent, Failed, Family, GrabMethod, Imported, IngestOrigin, IngestRequest,
+    IngestResult, QueueEntry, QueueState, RefusalClass, ResolveQuery, SkipReason, StalledRemoved,
+    TransferMode, UnitRef, WantDecision,
 };
 use fliks_plugin_sdk::host;
 use regex::Regex;
@@ -1184,15 +1184,23 @@ fn import(
     for it in plan {
         let family = it.family;
         let sent = it.paths.clone();
-        let result = match host::library_ingest(&IngestRequest {
-            media_id: media as u32,
-            family,
-            language: it.language,
-            paths: it.paths,
-            transfer: TransferMode::Link,
-            fallback_quality: None,
-            source_label: h.source_title.clone(),
-        }) {
+        let result = match host::library_ingest_from(
+            &IngestRequest {
+                media_id: media as u32,
+                family,
+                language: it.language,
+                paths: it.paths,
+                transfer: TransferMode::Link,
+                fallback_quality: None,
+                source_label: h.source_title.clone(),
+            },
+            &IngestOrigin {
+                ref_: Some(h.id.to_string()),
+                client: Some(client.implementation.clone()),
+                client_item_id: Some(t.hash.clone()),
+                extra: Vec::new(),
+            },
+        ) {
             Ok(r) => r,
             Err(e) if Error::from(e.clone()).is_unknown_outcome() => return Err(e.into()),
             Err(e) if family != base && !Error::from(e.clone()).is_unknown_outcome() => {
