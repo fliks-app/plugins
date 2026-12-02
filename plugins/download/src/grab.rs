@@ -13,8 +13,8 @@ use crate::util::{
 use crate::{client, net, poller, throttle};
 use fliks_plugin_sdk::bindings::fliks::plugin::types::{
     AcquisitionAsk, AcquisitionEvent, Audience, CandidateRelease, CandidatesQuery, Family, Grabbed,
-    ParamValue, ReleaseCoverage, ReleaseTitle, ScoredRelease, SkipReason, Target, UnitRef,
-    WantDecision,
+    ParamValue, Rejection, ReleaseCoverage, ReleaseTitle, ScoredRelease, SkipReason, Target,
+    UnitRef, WantDecision,
 };
 use fliks_plugin_sdk::host;
 use fliks_plugin_sdk::rt::{self, Budget, FuturesUnordered, StreamExt};
@@ -222,6 +222,7 @@ fn item_id(t: &Target) -> Option<u32> {
     unit_of(t).and_then(|u| u.item_id)
 }
 
+#[derive(Clone)]
 pub struct Ranked {
     pub raw: Release,
     pub scored: ScoredRelease,
@@ -435,7 +436,6 @@ fn rank(target: &Target, indexers: &[IndexerRow], releases: &[Release]) -> R<Vec
 /// Every release without a rejection, best first, capped: a dead link costs a fetch each.
 /// A season target takes packs only; its loose episodes are grabbed as episode targets.
 pub fn pick(sorted: &[Ranked], target: &Target) -> Vec<usize> {
-    let season_only = is_season(target);
     let book = target.kind == "book";
     let strict = matches!(target.kind.as_str(), "comic" | "album");
     match &target.want {
@@ -444,19 +444,52 @@ pub fn pick(sorted: &[Ranked], target: &Target) -> Vec<usize> {
             .enumerate()
             .filter(|(_, r)| r.scored.rejections.is_empty())
             .filter(|(_, r)| !strict || r.scored.allowed)
-            .filter(|(_, r)| {
-                !book
-                    || (r.scored.allowed
-                        && r.scored.language_allowed
-                        && title_family(&r.raw.title).is_none_or(|f| f == target.family)
-                        && ingestable(&r.raw.title, target.family))
-            })
-            .filter(|(_, r)| !season_only || r.scored.whole_group)
+            .filter(|(_, r)| !book || (r.scored.allowed && r.scored.language_allowed))
+            .filter(|(_, r)| refusals(r, target).is_empty())
             .map(|(i, _)| i)
             .take(3)
             .collect(),
         _ => vec![],
     }
+}
+
+/// The rejection codes of the refusals `pick` makes beyond the core's scoring.
+pub fn refusals(r: &Ranked, target: &Target) -> Vec<&'static str> {
+    let mut codes = vec![];
+    if is_season(target) && !r.scored.whole_group {
+        codes.push("NOT_FULL_SEASON");
+    }
+    if target.kind == "book" {
+        if title_family(&r.raw.title).is_some_and(|f| f != target.family) {
+            codes.push("FORMAT_FAMILY_MISMATCH");
+        }
+        if !ingestable(&r.raw.title, target.family) {
+            codes.push("FORMAT_NOT_SUPPORTED");
+        }
+    }
+    codes
+}
+
+/// What the core's sweep is answered: every scored release, best first, each carrying `pick`'s own
+/// refusals as rejections, so the first three clean ones are `pick`'s. None when nothing is wanted.
+pub fn auto_answer(mut scored: Vec<Ranked>, target: &Target) -> Vec<Ranked> {
+    if target
+        .want
+        .as_ref()
+        .is_none_or(|w| w.decision == WantDecision::Skip)
+    {
+        return vec![];
+    }
+    for r in &mut scored {
+        let codes = refusals(r, target);
+        r.scored
+            .rejections
+            .extend(codes.into_iter().map(|code| Rejection {
+                code: code.into(),
+                params: vec![],
+            }));
+    }
+    scored
 }
 
 fn is_season(t: &Target) -> bool {
@@ -1143,9 +1176,9 @@ fn recheck(target: &Target, media: Media, own: Option<&str>) -> R<()> {
     ))
 }
 
-/// What the core's sweep asks of a provider: the releases this one would grab for the target, best
-/// first. Nothing while automatic acquisition is paused, no client is set up, the media wants nothing
-/// or a grab of its own is pending (unless `replace`: the core is swapping that grab out).
+/// What the core's sweep asks of a provider: every release this one scored for the target, best
+/// first (`auto_answer`). Nothing while automatic acquisition is paused, no client is set up or a
+/// grab of its own is pending (unless `replace`: the core is swapping that grab out).
 pub fn search_auto(
     media_id: u32,
     group_id: Option<u32>,
@@ -1167,20 +1200,13 @@ pub fn search_auto(
         return Ok(vec![]);
     }
     let scored = search_scored(&target, Kind::Auto, None, None)?;
-    let picks = pick(&scored, &target);
+    let eligible = pick(&scored, &target).len();
     let total = scored.len();
-    let kept = scored
-        .into_iter()
-        .enumerate()
-        .filter(|(i, _)| picks.contains(i))
-        .map(|(_, r)| r)
-        .collect::<Vec<_>>();
     info!(
-        "Search #{media_id} \"{}\" for the core → {} of {total} release(s) eligible",
-        target.title,
-        kept.len()
+        "Search #{media_id} \"{}\" for the core → {eligible} of {total} release(s) eligible",
+        target.title
     );
-    Ok(kept)
+    Ok(auto_answer(scored, &target))
 }
 
 pub struct Match {

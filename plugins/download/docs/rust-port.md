@@ -99,7 +99,7 @@ before percent-decoding each segment, first match wins, case-sensitive
 
 ### 1.3 Jobs (5, historical: `SearchMissing` is gone) [ts:scripts/manifest-template.ts:227-233, ts:src/seams/jobs.ts:25-43]
 
-> Since the core runs automatic acquisition, the plugin has no `SearchMissing` job, no `search:<id>` call, no `media.acquisition.requested` handler and no `requestsAutoGrabOnApproval` key: the core calls the `search` route (answering what this provider would grab) and the `grab` route. `RssSync` remains: it reads the feeds and asks the core (`acquisition-request`, one ask per matched media, family and unit) to sweep what they name; the claim, the search and the grab are the core's.
+> Since the core runs automatic acquisition, the plugin has no `SearchMissing` job, no `search:<id>` call, no `media.acquisition.requested` handler and no `requestsAutoGrabOnApproval` key: the core calls the `search` route (answering every release this provider scored, its own refusals marked as rejections) and the `grab` route. `RssSync` remains: it reads the feeds and asks the core (`acquisition-request`, one ask per matched media, family and unit) to sweep what they name; the claim, the search and the grab are the core's.
 
 | Job | Cron (server zone) | Body | Triggerable |
 |---|---|---|---|
