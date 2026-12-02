@@ -257,6 +257,7 @@ fn manual_of(b: &Map<String, Value>, auto: bool) -> Option<Manual> {
             indexer_id: num_field(b, "sourceId").map(|f| f as i64),
             info_url: info_url(b.get("infoUrl")),
             force: b.get("force") == Some(&Value::Bool(true)),
+            replace: b.get("replace") == Some(&Value::Bool(true)),
         })
 }
 
@@ -598,10 +599,10 @@ fn resume(r: &Request) -> R<Response> {
     control(r, false)
 }
 
-/// Removes the torrent and its files when its client can be asked, retires the row either way, and
-/// blocklists the release when the core says so. An importing row is only retired: its files are in use.
+/// Retires the row and blocklists its release when the core says so. Its torrent and files go when
+/// the client can be asked and no other open row holds them; an importing row keeps its files.
 fn remove_queued(r: &Request) -> R<Response> {
-    let row = match controllable(r, &["grabbed", "importing", "import_failed"]) {
+    let row = match controllable(r, &history::OPEN) {
         Ok(row) => row,
         Err(resp) => return resp,
     };
@@ -623,7 +624,7 @@ fn remove_queued(r: &Request) -> R<Response> {
         row.torrent_hash.as_deref().filter(|h| !h.is_empty()),
     ) {
         (true, Some(client), Some(hash)) => {
-            client::delete(&client::drivable(client)?, hash, true)?;
+            client::delete(&client::drivable(client)?, hash, row.id)?;
             history::mark_failed(row.id, "download.queue.removed_by_user")?;
         }
         _ => history::mark_failed(row.id, "download.queue.retired_unverifiable")?,

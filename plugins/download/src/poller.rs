@@ -337,7 +337,7 @@ fn queue_entry(
 /// The plugin's transfers: every open row with what its client reports (stalled when the client does
 /// not list it), and the rows that finished lately.
 fn build_queue(all: &[Held]) -> R<Vec<QueueEntry>> {
-    let mut rows = history::by_statuses(&["grabbed", "importing", "import_failed"])?;
+    let mut rows = history::by_statuses(&history::OPEN)?;
     let mut live: HashMap<i64, &Torrent> = HashMap::new();
     for h in all {
         if let Some(row) = match_and_heal(&h.t, &mut rows)? {
@@ -723,7 +723,7 @@ fn reconcile(all: &[Held], grabbed: &[HistoryRow], importing: &[HistoryRow]) -> 
     let cutoff = now_ms() - ORPHAN_GRACE_MS;
     let expired: Vec<i64> = candidates
         .iter()
-        .filter(|h| ["grabbed", "importing", "import_failed"].contains(&h.status.as_str()))
+        .filter(|h| history::OPEN.contains(&h.status.as_str()))
         .filter(|h| {
             !torrent_of.contains_key(&h.id)
                 && parse_date_ms(&h.updated_at).is_some_and(|u| u < cutoff)
@@ -1032,7 +1032,7 @@ fn process_one(h: &HistoryRow, t: &Torrent, client: &DownloadClientRow) -> R<()>
         warn!("Import[{}]: {msg}", h.source_title);
         history::finish_import(h.id, "failed", Some(&msg))?;
         auto_blocklist(h, "Auto-blocklist: no media file in the download");
-        if let Err(e) = client::delete(client, &t.hash, true) {
+        if let Err(e) = client::delete(client, &t.hash, h.id) {
             warn!(
                 "Import[{}]: failed to remove dud torrent: {e}",
                 h.source_title
@@ -1233,11 +1233,15 @@ pub fn clean_stalled() -> R<()> {
                 cfg.samples,
                 cfg.interval_minutes
             );
-            if let Err(e) = client::delete(client, &t.hash, true) {
-                error!("StalledCleanup: failed to delete \"{}\": {e}", t.name);
-                continue;
+            // A torrent that stays keeps its samples: its next row is judged on the next check.
+            match client::delete(client, &t.hash, row.id) {
+                Ok(true) => stalled::delete_by_hash(&t.hash)?,
+                Ok(false) => {}
+                Err(e) => {
+                    error!("StalledCleanup: failed to delete \"{}\": {e}", t.name);
+                    continue;
+                }
             }
-            stalled::delete_by_hash(&t.hash)?;
             auto_blocklist(&row, "Auto-blocklist: stalled torrent");
             history::mark_failed(row.id, "Stalled — removed by stalled-download cleanup")?;
             let ev = AcquisitionEvent::StalledRemoved(StalledRemoved {
@@ -1405,8 +1409,8 @@ pub fn clean_seeded() -> R<()> {
             continue;
         }
         info!("SeedCleanup: removing \"{}\" ({reason})", t.name);
-        match client::delete(client, &t.hash, true) {
-            Ok(()) => deleted = true,
+        match client::delete(client, &t.hash, row.id) {
+            Ok(gone) => deleted |= gone,
             Err(e) => error!("SeedCleanup: failed to delete \"{}\": {e}", t.name),
         }
     }

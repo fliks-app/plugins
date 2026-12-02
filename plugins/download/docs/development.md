@@ -37,6 +37,12 @@ group of a season pack or of an episode). The routes keep answering `episodeId`,
 
 The release routes are `/:id`, `/:id/groups/:groupId` and `/:id/items/:itemId` (`releases` to search,
 `grab` to grab). `family` (query on a search, body on a grab) picks the want of a book with several.
+A grab answers `{torrentHash, ref}`, `ref` being the queue ref of the row it leads to; with
+`replace` in its body it refuses a torrent that is already there (the core's contract: `plugins.md`).
+
+Several rows can hold one torrent (one release grabbed for two media). A row that closes deletes the
+torrent and its files only when no other open row (`grabbed`, `importing`, `import_failed`) holds
+its hash; `client::delete` is the one place that decides.
 
 ## Outbound requests and budgets
 

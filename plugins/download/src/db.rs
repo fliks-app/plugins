@@ -945,6 +945,19 @@ pub mod history {
         Ok(rows.into_iter().map(|r| r.source_title).collect())
     }
 
+    /// The statuses of a row the queue lists as open: its torrent is in use.
+    pub const OPEN: [&str; 3] = ["grabbed", "importing", "import_failed"];
+
+    /// Whether an open row other than `except` holds this torrent.
+    pub fn held_by_another(hash: &str, except: i64) -> R<bool> {
+        Ok(by_statuses(&OPEN)?.iter().any(|r| {
+            r.id != except
+                && r.torrent_hash
+                    .as_deref()
+                    .is_some_and(|h| h.eq_ignore_ascii_case(hash))
+        }))
+    }
+
     pub fn by_statuses(statuses: &[&str]) -> R<Vec<HistoryRow>> {
         query(
             &format!(
