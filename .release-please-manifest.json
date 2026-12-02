@@ -3,7 +3,7 @@
   "plugins/notify": "3.0.1",
   "plugins/openlibrary": "1.1.0",
   "plugins/tmdb": "1.6.0",
-  "plugins/bnf": "1.0.0",
+  "plugins/bnf": "1.1.0",
   "plugins/googlebooks": "1.1.0",
   "plugins/tvdb": "1.4.0",
   "plugins/audible": "1.1.0",
