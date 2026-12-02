@@ -2128,7 +2128,9 @@ async fn a_replacing_grab_never_answers_a_row_already_live() {
     let first = h.proxy("POST", &format!("/{media}/grab"), Some(&b)).await;
     let again = h.proxy("POST", &format!("/{media}/grab"), Some(&b)).await;
     assert_eq!((first.status, again.status), (200, 200));
-    assert_eq!(body(&again), body(&first), "the live row is answered");
+    let mut live = body(&first);
+    live["transfer"]["disposition"] = json!("reused");
+    assert_eq!(body(&again), live, "the live row is answered");
     replace_is_refused(&h, media, &magnet).await;
     assert_eq!(history_ids(&h).await.len(), 1);
     h.finish().await;
