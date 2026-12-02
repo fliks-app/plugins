@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.3.0](https://github.com/fliks-app/plugins/compare/download-v3.2.3...download-v3.3.0) (2026-12-02)
+
+
+### Features
+
+* **download:** let a replacing core search skip the pending grab check ([#257](https://github.com/fliks-app/plugins/issues/257)) ([6913ac8](https://github.com/fliks-app/plugins/commit/6913ac8b4442968abff22affa7e48ab3c6c7eb66))
+
+
+### Bug Fixes
+
+* **download:** keep a shared torrent and refuse a replace of a held one ([#262](https://github.com/fliks-app/plugins/issues/262)) ([9f20203](https://github.com/fliks-app/plugins/commit/9f20203bd10dc75e26d7adb36ed52fa1bca22034))
+
 ## [3.2.3](https://github.com/fliks-app/plugins/compare/download-v3.2.2...download-v3.2.3) (2026-12-01)
 
 
