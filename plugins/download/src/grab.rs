@@ -2,14 +2,15 @@
 
 use crate::config;
 use crate::db::{
-    Coverage, DownloadClientRow, IndexerRow, blocklist, clients, history, indexers, release_refs,
+    Coverage, DownloadClientRow, HistoryRow, IndexerRow, blocklist, clients, history, indexers,
+    release_refs,
 };
 use crate::error::{Error, R};
 use crate::torznab::{self, Ids, Kind, Release, Round};
 use crate::util::{
     decode_html_entities, decode_uri_component, js_number, now_iso, num, pad2, today,
 };
-use crate::{client, net, throttle};
+use crate::{client, net, poller, throttle};
 use fliks_plugin_sdk::bindings::fliks::plugin::types::{
     AcquisitionAsk, AcquisitionEvent, Audience, CandidateRelease, CandidatesQuery, Family, Grabbed,
     ParamValue, ReleaseCoverage, ReleaseTitle, ScoredRelease, SkipReason, Target, UnitRef,
@@ -838,6 +839,8 @@ pub struct Manual {
     pub indexer_id: Option<i64>,
     pub info_url: Option<String>,
     pub force: bool,
+    /// The core swaps a transfer out: only a torrent the client did not hold is a success.
+    pub replace: bool,
 }
 
 fn title_from_magnet(url: &str) -> String {
@@ -883,11 +886,17 @@ struct GrabArgs<'a> {
     item_id: Option<u32>,
     coverage: Option<ReleaseCoverage>,
     reject_if_present: bool,
+    replace: bool,
+}
+
+/// A grab's answer: its torrent and the queue ref of the row it leads to.
+fn answer(hash: &str, row: &HistoryRow) -> Value {
+    json!({ "torrentHash": hash, "ref": poller::queue_ref(row) })
 }
 
 /// Adds the torrent, records the row, publishes the grab and hands the notification to the
 /// task lane (its senders must not hold the user's click).
-fn grab_and_record(a: GrabArgs) -> R<String> {
+fn grab_and_record(a: GrabArgs) -> R<Value> {
     info!(
         "AutoGrab[{}]: sending \"{}\" to the download client — {}",
         a.media.as_str(),
@@ -905,6 +914,10 @@ fn grab_and_record(a: GrabArgs) -> R<String> {
         && existing.media_id == Some(a.media_id.into())
         && existing.is_live()
     {
+        // A replace asks for a transfer of its own, never the one a live row already is.
+        if a.replace {
+            return Err(client::already_held(&hash));
+        }
         info!(
             "AutoGrab[{}]: \"{}\" is already in flight as history #{}",
             a.media.as_str(),
@@ -912,7 +925,7 @@ fn grab_and_record(a: GrabArgs) -> R<String> {
             existing.id
         );
         history::fill_coverage(existing.id, &cov)?;
-        return Ok(hash);
+        return Ok(answer(&hash, &existing));
     }
     let row = history::insert_grab(&history::Grab {
         source_title: decode_html_entities(&a.source_title),
@@ -950,7 +963,7 @@ fn grab_and_record(a: GrabArgs) -> R<String> {
         a.source_title,
         a.label
     );
-    Ok(hash)
+    Ok(answer(&hash, &row))
 }
 
 fn pick_client() -> R<Option<DownloadClientRow>> {
@@ -983,6 +996,7 @@ fn args_for<'a>(
         item_id: item_id(t),
         coverage: r.scored.coverage,
         reject_if_present: false,
+        replace: false,
     }
 }
 
@@ -1067,7 +1081,8 @@ pub fn grab_release(
         &scored,
         if m.auto { "auto" } else { "manual" },
     );
-    a.reject_if_present = m.auto;
+    a.reject_if_present = m.auto || m.replace;
+    a.replace = m.replace;
     a.info_url = m.info_url;
     a.indexer_id = indexer_id;
     a.source_title = source_title;
@@ -1075,8 +1090,7 @@ pub fn grab_release(
         // The core holds its own claim for this very grab: only another source counts.
         recheck(&target, media, Some("core"))?;
     }
-    let hash = grab_and_record(a)?;
-    Ok(json!({ "torrentHash": hash }))
+    grab_and_record(a)
 }
 
 /// Season and episode targets are judged on what pending grabs cover; anything else on any

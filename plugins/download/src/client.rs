@@ -1,6 +1,6 @@
 //! Download clients: the torrent-hash helpers, dispatch to each client's driver, and CRUD.
 
-use crate::db::{DownloadClientRow, clients};
+use crate::db::{DownloadClientRow, clients, history};
 use crate::error::{Error, R};
 use crate::util::{Settings, js_string, merge_secrets, redact_secrets, setting, truthy};
 use crate::{net, qbit, transmission};
@@ -287,11 +287,17 @@ pub fn resume(c: &DownloadClientRow, hash: &str) -> R<()> {
     }
 }
 
-pub fn delete(c: &DownloadClientRow, hash: &str, delete_files: bool) -> R<()> {
-    match kind(c).ok_or_else(|| unsupported(c))? {
-        Kind::Qbit => qbit::delete(c, hash, delete_files),
-        Kind::Transmission => transmission::delete(c, hash, delete_files),
+/// Deletes the torrent and its files unless another open row holds it; true when deleted.
+pub fn delete(c: &DownloadClientRow, hash: &str, row: i64) -> R<bool> {
+    if history::held_by_another(hash, row)? {
+        info!("torrent {hash} stays in the download client: another transfer holds it");
+        return Ok(false);
     }
+    match kind(c).ok_or_else(|| unsupported(c))? {
+        Kind::Qbit => qbit::delete(c, hash, true),
+        Kind::Transmission => transmission::delete(c, hash, true),
+    }?;
+    Ok(true)
 }
 
 const TYPE_CATEGORIES: [(&str, &str); 6] = [

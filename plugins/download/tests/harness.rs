@@ -106,6 +106,39 @@ async fn act(h: &Harness, action: &str, row: i64) -> HttpResponse {
     h.proxy("POST", &format!("/queue/{action}"), Some(&b)).await
 }
 
+async fn history_ids(h: &Harness) -> Vec<i64> {
+    let ids: Vec<i32> = sqlx::query_scalar(r#"SELECT "id" FROM "download_history" ORDER BY "id""#)
+        .fetch_all(&mut plugin_db(h).await)
+        .await
+        .unwrap();
+    ids.into_iter().map(i64::from).collect()
+}
+
+/// Two movies grabbed from one magnet: their open rows, oldest first, share its torrent.
+async fn two_rows_on_one_torrent(h: &Harness) -> (i64, i64) {
+    let magnet = format!("magnet:?xt=urn:btih:{HASH}&dn=Some.Movie.2020.1080p");
+    for title in ["Some Movie", "Other Movie"] {
+        let media = add_movie(h, title).await;
+        let b = json!({ "downloadUrl": magnet, "force": true });
+        let r = h.proxy("POST", &format!("/{media}/grab"), Some(&b)).await;
+        assert_eq!(r.status, 200, "{:?}", body(&r));
+    }
+    let ids = history_ids(h).await;
+    assert_eq!(ids.len(), 2, "one row per movie");
+    (ids[0], ids[1])
+}
+
+/// A replacing grab of a torrent that is already there is refused: the core tries its next release.
+async fn replace_is_refused(h: &Harness, media: i64, magnet: &str) {
+    let b = json!({ "downloadUrl": magnet, "force": true, "replace": true });
+    let r = h.proxy("POST", &format!("/{media}/grab"), Some(&b)).await;
+    assert_eq!(r.status, 409, "{:?}", body(&r));
+    assert_eq!(
+        body(&r)["error"]["key"],
+        "download.grab.errors.release_unobtainable"
+    );
+}
+
 /// What the core holds of this plugin's transfers: (ref, state, progress), oldest first.
 async fn queue_rows(h: &Harness) -> Vec<(String, String, f64)> {
     sqlx::query_as(
@@ -360,8 +393,8 @@ async fn add_qbit(h: &Harness, qbit: &Stub) -> i64 {
     body(&r)["id"].as_i64().unwrap()
 }
 
-/// Transmission that asks once for a session id, then holds one torrent once it is added, with
-/// the labels `torrent-set` gave it.
+/// Transmission that asks once for a session id, then holds one torrent once it is added (a
+/// second add is a duplicate), with the labels `torrent-set` gave it.
 fn fake_transmission() -> Stub {
     let (session, status) = (Mutex::new(false), Mutex::new(None::<i64>));
     let labels = Mutex::new(json!([]));
@@ -373,8 +406,9 @@ fn fake_transmission() -> Stub {
         let mut status = status.lock().unwrap();
         let arguments = match req["method"].as_str().unwrap_or("") {
             "torrent-add" => {
+                let key = status.map_or("torrent-added", |_| "torrent-duplicate");
                 *status = Some(4);
-                json!({ "torrent-added": { "id": 1, "hashString": HASH, "name": "Some.Movie.2020.1080p" } })
+                json!({ key: { "id": 1, "hashString": HASH, "name": "Some.Movie.2020.1080p" } })
             }
             "torrent-get" => json!({ "torrents": status.map(|st| json!({
                 "hashString": HASH, "name": "Some.Movie.2020.1080p", "sizeWhenDone": 1000,
@@ -1206,12 +1240,8 @@ async fn a_manual_grab_reaches_the_client_and_the_queue_actions_drive_it() {
             Some(&json!({ "downloadUrl": magnet, "force": true, "infoUrl": "javascript:x" })),
         )
         .await;
-    assert_eq!(
-        (r.status, body(&r)),
-        (200, json!({ "torrentHash": HASH })),
-        "{:?}",
-        body(&r)
-    );
+    assert_eq!(r.status, 200, "{:?}", body(&r));
+    let grabbed = body(&r);
     let add = qbit.hits_to("/api/v2/torrents/add");
     assert_eq!(add.len(), 1);
     assert!(add[0].body.contains("category=movies"), "{}", add[0].body);
@@ -1233,10 +1263,11 @@ async fn a_manual_grab_reaches_the_client_and_the_queue_actions_drive_it() {
     let row = i64::from(row);
 
     h.job("ImportCompleted", None).await.unwrap();
-    assert_eq!(
-        queue_rows(&h).await,
-        [(ref_of(&h, row).await, "active".into(), 0.5)]
-    );
+    let queue = queue_rows(&h).await;
+    assert_eq!(queue, [(ref_of(&h, row).await, "active".into(), 0.5)]);
+    assert_eq!(grabbed, json!({ "torrentHash": HASH, "ref": queue[0].0 }));
+    replace_is_refused(&h, media, &magnet).await;
+    assert_eq!(qbit.hits_to("/api/v2/torrents/add").len(), 1);
 
     assert_eq!(act(&h, "pause", row).await.status, 200);
     assert_eq!(qbit.hits_to("/api/v2/torrents/stop").len(), 1);
@@ -1368,10 +1399,10 @@ async fn a_release_goes_by_a_reference_that_carries_no_credential() {
 
     let r = grab(&reference).await;
     assert_eq!(
-        (r.status, body(&r)),
+        (r.status, body(&r)["torrentHash"].clone()),
         (
             200,
-            json!({ "torrentHash": fk_plugin_download::client::info_hash(TORRENT).unwrap() })
+            json!(fk_plugin_download::client::info_hash(TORRENT).unwrap())
         )
     );
     let fetched = files.hits();
@@ -1526,8 +1557,8 @@ async fn a_hash_recovered_after_an_add_is_one_of_the_managed_categories() {
         )
         .await;
     assert_eq!(
-        (r.status, body(&r)),
-        (200, json!({ "torrentHash": HASH })),
+        (r.status, body(&r)["torrentHash"].clone()),
+        (200, json!(HASH)),
         "{:?}",
         body(&r)
     );
@@ -1649,6 +1680,114 @@ async fn an_unmatched_row_is_held_and_an_importing_one_removed() {
     h.finish().await;
 }
 
+/// A torrent two open rows share leaves the client with the last of them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_shared_torrent_leaves_the_client_with_its_last_open_row() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let qbit = fake_qbit();
+    add_qbit(&h, &qbit).await;
+    let (first, second) = two_rows_on_one_torrent(&h).await;
+    assert_eq!(act(&h, "remove", first).await.status, 200);
+    assert_eq!(status_of(&mut plugin_db(&h).await, first).await.0, "failed");
+    assert!(qbit.hits_to("/api/v2/torrents/delete").is_empty());
+    assert_eq!(act(&h, "remove", second).await.status, 200);
+    assert_eq!(qbit.hits_to("/api/v2/torrents/delete").len(), 1);
+    h.finish().await;
+}
+
+/// A stalled torrent two open rows share fails one row per check and leaves with the last.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stalled_shared_torrent_leaves_the_client_with_its_last_open_row() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let qbit = fake_qbit();
+    add_qbit(&h, &qbit).await;
+    let (first, second) = two_rows_on_one_torrent(&h).await;
+    h.set_config("stall_samples", Some("2")).await;
+    let mut db = plugin_db(&h).await;
+    exec(
+        &mut db,
+        format!(
+            r#"INSERT INTO "stalled_checks" ("torrentHash", "downloadedBytes", "checkedAt")
+               VALUES ('{HASH}', 500, now() - interval '2 hours')"#
+        ),
+    )
+    .await;
+    for (row, deletes) in [(second, 0), (first, 1)] {
+        h.job("CleanStalled", None).await.unwrap();
+        assert_eq!(status_of(&mut db, row).await.0, "failed", "row {row}");
+        assert_eq!(qbit.hits_to("/api/v2/torrents/delete").len(), deletes);
+    }
+    h.finish().await;
+}
+
+/// A torrent that has seeded enough stays while an open row holds it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_seeded_torrent_stays_while_an_open_row_holds_it() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let qbit = fake_qbit();
+    add_qbit(&h, &qbit).await;
+    let (done, open) = two_rows_on_one_torrent(&h).await;
+    let mut db = plugin_db(&h).await;
+    let settings = json!({ "baseUrl": "http://seeded.test/api", "seedRatio": 0 });
+    let indexer = add_indexer(&mut db, "seeded", settings).await;
+    exec(
+        &mut db,
+        format!(
+            r#"UPDATE "download_history" SET "status" = 'completed', "indexerId" = {indexer} WHERE "id" = {done}"#
+        ),
+    )
+    .await;
+    h.job("CleanSeeded", None).await.unwrap();
+    assert!(qbit.hits_to("/api/v2/torrents/delete").is_empty());
+    exec(
+        &mut db,
+        format!(r#"UPDATE "download_history" SET "status" = 'failed' WHERE "id" = {open}"#),
+    )
+    .await;
+    h.job("CleanSeeded", None).await.unwrap();
+    assert_eq!(qbit.hits_to("/api/v2/torrents/delete").len(), 1);
+    h.finish().await;
+}
+
+/// A replacing grab never answers the row a live transfer of the media already is, even when the
+/// client lists nothing and accepts the add.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_replacing_grab_never_answers_a_row_already_live() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let qbit = Stub::start(|_, target, _| {
+        let ok = |b: &str| (200, vec![], b.as_bytes().to_vec());
+        match target.split('?').next().unwrap_or("") {
+            "/api/v2/auth/login" => (
+                200,
+                vec![("set-cookie", "SID=s; path=/".into())],
+                b"Ok.".to_vec(),
+            ),
+            "/api/v2/torrents/info" => ok("[]"),
+            "/api/v2/torrents/add" => ok("Ok."),
+            _ => (404, vec![], vec![]),
+        }
+    });
+    add_qbit(&h, &qbit).await;
+    let media = add_movie(&h, "Some Movie").await;
+    let magnet = format!("magnet:?xt=urn:btih:{HASH}&dn=Some.Movie.2020.1080p");
+    let b = json!({ "downloadUrl": magnet, "force": true });
+    let first = h.proxy("POST", &format!("/{media}/grab"), Some(&b)).await;
+    let again = h.proxy("POST", &format!("/{media}/grab"), Some(&b)).await;
+    assert_eq!((first.status, again.status), (200, 200));
+    assert_eq!(body(&again), body(&first), "the live row is answered");
+    replace_is_refused(&h, media, &magnet).await;
+    assert_eq!(history_ids(&h).await.len(), 1);
+    h.finish().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_grab_reaches_transmission_and_the_queue_actions_drive_it() {
     let Some(h) = Harness::start(setup()).await else {
@@ -1682,12 +1821,8 @@ async fn a_grab_reaches_transmission_and_the_queue_actions_drive_it() {
             Some(&json!({ "downloadUrl": magnet, "force": true })),
         )
         .await;
-    assert_eq!(
-        (r.status, body(&r)),
-        (200, json!({ "torrentHash": HASH })),
-        "{:?}",
-        body(&r)
-    );
+    assert_eq!(r.status, 200, "{:?}", body(&r));
+    let grabbed = body(&r);
     assert_eq!(
         rpc_calls(&tr, "torrent-add")[0]["arguments"]["filename"],
         json!(magnet)
@@ -1703,10 +1838,10 @@ async fn a_grab_reaches_transmission_and_the_queue_actions_drive_it() {
         .unwrap();
     let row = i64::from(row);
     h.job("ImportCompleted", None).await.unwrap();
-    assert_eq!(
-        queue_rows(&h).await,
-        [(ref_of(&h, row).await, "active".into(), 0.5)]
-    );
+    let queue = queue_rows(&h).await;
+    assert_eq!(queue, [(ref_of(&h, row).await, "active".into(), 0.5)]);
+    assert_eq!(grabbed, json!({ "torrentHash": HASH, "ref": queue[0].0 }));
+    replace_is_refused(&h, media, &magnet).await;
     assert_eq!(act(&h, "pause", row).await.status, 200);
     assert_eq!(queue_rows(&h).await[0].1, "paused");
     assert_eq!(act(&h, "resume", row).await.status, 200);
@@ -3869,6 +4004,35 @@ async fn an_unwished_family_in_a_torrent_is_not_imported_nor_deleted() {
     assert_eq!(status_of(&mut db, id).await.0, "completed");
     assert_eq!(editions_of(&h, media).await, ["text"]);
     assert_eq!(qbit.hits_to("/api/v2/torrents/delete").len(), 0);
+    h.finish().await;
+    let _ = std::fs::remove_dir_all(base);
+}
+
+/// A dud torrent stays in the client while another open row holds it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_dud_torrent_stays_while_another_open_row_holds_it() {
+    let Some((h, base, media, qbit)) =
+        book_fixture("book-dud-shared", &["text"], true, &["readme.nfo"]).await
+    else {
+        return;
+    };
+    let mut db = plugin_db(&h).await;
+    let client = scalar_i64(
+        &mut db,
+        r#"SELECT min("id")::bigint FROM "download_clients""#,
+    )
+    .await;
+    let insert = |status: &str| {
+        format!(
+            r#"INSERT INTO "download_history" ("sourceTitle", "quality", "status", "torrentHash", "downloadClientId", "mediaId", "grabSource", "family")
+               VALUES ('Mirelune.2020-GRP', 'EPUB', '{status}', '{HASH}', {client}, {media}, 'auto', 'text') RETURNING "id"::bigint"#
+        )
+    };
+    scalar_i64(&mut db, insert("import_failed")).await;
+    let dud = scalar_i64(&mut db, insert("grabbed")).await;
+    h.job("ImportCompleted", None).await.unwrap();
+    assert_eq!(status_of(&mut db, dud).await.0, "failed");
+    assert!(qbit.hits_to("/api/v2/torrents/delete").is_empty());
     h.finish().await;
     let _ = std::fs::remove_dir_all(base);
 }
