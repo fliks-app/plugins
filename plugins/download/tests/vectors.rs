@@ -280,7 +280,7 @@ fn template_matches_the_published_manifest() {
         ),
         (
             &json!(3),
-            &json!(">=7.2.1 <8.0.0"),
+            &json!(">=7.4.0 <8.0.0"),
             &json!("wasm"),
             &json!({ "internal": true })
         )
@@ -349,7 +349,7 @@ fn template_matches_the_published_manifest() {
             r["path"].as_str().is_some_and(|p| p.starts_with("/queue/"))
         })
         .collect();
-    assert_eq!(actions.len(), 4);
+    assert_eq!(actions.len(), 6);
     let queue_ui = |p: &str| p.starts_with("/queue") || p.starts_with("/history");
     old["routes"]
         .as_array_mut()
@@ -469,7 +469,7 @@ fn routes_equal_the_manifest_both_ways() {
         .into_iter()
         .map(|(m, p, _)| (m.to_owned(), p.to_owned()))
         .collect();
-    assert_eq!(table.len(), 35);
+    assert_eq!(table.len(), 37);
     assert_eq!(table, manifest);
 }
 
