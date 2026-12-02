@@ -29,7 +29,8 @@ fn the_provider_packages_and_verifies() {
             "artistSearch",
             "recordingSearch",
             "recordingReleases",
-            "lists"
+            "lists",
+            "images"
         ])
     );
     assert_eq!(
