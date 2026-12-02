@@ -73,6 +73,7 @@ pub fn parse_book(body: &str) -> Result<BookRecord, ParseError> {
                 name,
                 position: text(s, "position"),
                 id: text(s, "asin"),
+                namespace: None,
             }));
         }
     }

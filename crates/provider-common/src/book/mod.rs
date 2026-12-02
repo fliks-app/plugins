@@ -17,6 +17,7 @@ pub enum Provider {
     Bnf,
     Audible,
     Audnexus,
+    BookInfo,
 }
 
 /// What a record describes: an OpenLibrary work groups editions; every other provider returns editions.
@@ -60,6 +61,9 @@ pub struct Series {
     /// Text: a position can be `1.5` or `II`.
     pub position: Option<String>,
     pub id: Option<String>,
+    /// The plugin namespace of `id`, when the provider's series ids are its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
