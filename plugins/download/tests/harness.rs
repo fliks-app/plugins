@@ -2955,8 +2955,8 @@ async fn add_book(h: &Harness, title: &str, library: &std::path::Path, families:
         .await
         .unwrap();
     let media: i32 = sqlx::query_scalar(
-        r#"INSERT INTO media (title, type, year, monitored, "libraryId", "folderName")
-           VALUES ($1, 'book', 2020, true, $2, $1) RETURNING id"#,
+        r#"INSERT INTO media (title, type, year, monitored, "libraryId", "folderName", "metadataRefreshedAt")
+           VALUES ($1, 'book', 2020, true, $2, $1, now()) RETURNING id"#,
     )
     .bind(title)
     .bind(lib)
