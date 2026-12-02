@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.0](https://github.com/fliks-app/plugins/compare/download-v3.3.1...download-v3.4.0) (2026-12-02)
+
+
+### Features
+
+* **download:** ingest through library-ingest-from with the queue id as ref ([#259](https://github.com/fliks-app/plugins/issues/259)) ([8c4bcb9](https://github.com/fliks-app/plugins/commit/8c4bcb97a200f15d1807157af2fa86057f1dfbd0))
+
 ## [3.3.1](https://github.com/fliks-app/plugins/compare/download-v3.3.0...download-v3.3.1) (2026-12-02)
 
 
