@@ -2,7 +2,7 @@
   "id": "fliks.googlebooks",
   "pluginApi": 3,
   "name": "Google Books",
-  "fliks": ">=7.0.0 <8.0.0",
+  "fliks": ">=7.4.0 <8.0.0",
   "author": "Fliks",
   "description": "Book metadata from Google Books: search and editions by ISBN or volume id. Needs a Google Cloud API key.",
   "license": "AGPL-3.0-or-later",
@@ -26,7 +26,8 @@
     "kinds": {
       "book": [
         "search",
-        "edition"
+        "edition",
+        "images"
       ]
     },
     "editionNamespaces": [

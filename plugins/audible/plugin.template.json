@@ -2,7 +2,7 @@
   "id": "fliks.audible",
   "pluginApi": 3,
   "name": "Audible",
-  "fliks": ">=7.0.0 <8.0.0",
+  "fliks": ">=7.4.0 <8.0.0",
   "author": "Fliks",
   "description": "Audiobook metadata from the unofficial Audible catalog: search and editions by ASIN.",
   "license": "AGPL-3.0-or-later",
@@ -16,7 +16,7 @@
   "routes": [],
   "provider": {
     "namespaces": [{ "name": "audible" }],
-    "kinds": { "book": ["search", "edition"] },
+    "kinds": { "book": ["search", "edition", "images"] },
     "editionNamespaces": ["asin"],
     "limits": { "ratePerSec": 1, "burst": 1 },
     "snapshotTtlSecs": { "edition": 2592000 },

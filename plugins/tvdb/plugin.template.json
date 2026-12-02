@@ -2,7 +2,7 @@
   "id": "fliks.tvdb",
   "pluginApi": 3,
   "name": "TheTVDB",
-  "fliks": ">=7.0.0 <8.0.0",
+  "fliks": ">=7.4.0 <8.0.0",
   "author": "Fliks",
   "description": "Movie and series metadata, images, people and credits from TheTVDB.",
   "license": "AGPL-3.0-or-later",
@@ -17,8 +17,8 @@
   "provider": {
     "namespaces": [{ "name": "tvdb" }],
     "kinds": {
-      "movie": ["search", "work", "person", "credits", "findBy"],
-      "series": ["search", "work", "children", "childStubs", "person", "credits", "findBy"]
+      "movie": ["search", "work", "person", "credits", "findBy", "images"],
+      "series": ["search", "work", "children", "childStubs", "person", "credits", "findBy", "images"]
     },
     "findBy": ["imdb"],
     "limits": { "ratePerSec": 10, "burst": 10 },
