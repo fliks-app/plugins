@@ -1401,7 +1401,7 @@ dependencies = [
 
 [[package]]
 name = "fk-plugin-googlebooks"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "fliks-plugin-sdk",
  "fliks-plugin-sdk-provider",
