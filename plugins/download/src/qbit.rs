@@ -1,6 +1,6 @@
 //! qBittorrent Web API v2.
 
-use crate::client::{self, Fetched, Torrent, TorrentFile, client_err, no_host};
+use crate::client::{self, Added, Disposition, Fetched, Torrent, TorrentFile, client_err, no_host};
 use crate::db::DownloadClientRow;
 use crate::error::{Error, R};
 use crate::net::{self, Body, Resp};
@@ -84,13 +84,15 @@ fn list(
     Some(all)
 }
 
-fn snapshot(base: &str, cookie: &str, categories: &[String]) -> HashSet<String> {
-    list(base, cookie, categories, T60)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|t| !t.hash.is_empty())
-        .map(|t| t.hash.to_lowercase())
-        .collect()
+/// The managed hashes; none when the list could not be read.
+fn snapshot(base: &str, cookie: &str, categories: &[String]) -> Option<HashSet<String>> {
+    Some(
+        list(base, cookie, categories, T60)?
+            .into_iter()
+            .filter(|t| !t.hash.is_empty())
+            .map(|t| t.hash.to_lowercase())
+            .collect(),
+    )
 }
 
 /// The torrent that appeared since `before` in the managed categories, polled for about 3 s.
@@ -277,18 +279,23 @@ pub fn delete(c: &DownloadClientRow, hash: &str, delete_files: bool) -> R<()> {
     Ok(())
 }
 
-pub fn add(c: &DownloadClientRow, url: &str, category: &str, reject_if_present: bool) -> R<String> {
+pub fn add(c: &DownloadClientRow, url: &str, category: &str, reject_if_present: bool) -> R<Added> {
     let base = client::base_url(&c.settings).ok_or_else(no_host)?;
     let cookie = login(&base, &c.settings, T60)?;
     let categories = client::categories(&c.settings);
-    let before = snapshot(&base, &cookie, &categories);
-    let held = |hash: &Option<String>| -> R<Option<String>> {
+    let read = snapshot(&base, &cookie, &categories);
+    let listed = read.is_some();
+    let before = read.unwrap_or_default();
+    let held = |hash: &Option<String>| -> R<Option<Added>> {
         match hash {
             Some(h) if before.contains(&h.to_lowercase()) => {
                 if reject_if_present {
                     Err(client::already_held(h))
                 } else {
-                    Ok(Some(h.clone()))
+                    Ok(Some(Added {
+                        hash: h.clone(),
+                        disposition: Disposition::Reused,
+                    }))
                 }
             }
             _ => Ok(None),
@@ -297,15 +304,15 @@ pub fn add(c: &DownloadClientRow, url: &str, category: &str, reject_if_present: 
     let (mut hash, res) = match client::fetch(url)? {
         Fetched::Magnet(m) => {
             let h = client::magnet_hash(&m);
-            if let Some(h) = held(&h)? {
-                return Ok(h);
+            if let Some(a) = held(&h)? {
+                return Ok(a);
             }
             (h, add_magnet(&base, &cookie, &m, category)?)
         }
         Fetched::File(b) => {
             let h = client::info_hash(&b);
-            if let Some(h) = held(&h)? {
-                return Ok(h);
+            if let Some(a) = held(&h)? {
+                return Ok(a);
             }
             (h, add_file(&base, &cookie, &b, category)?)
         }
@@ -320,12 +327,20 @@ pub fn add(c: &DownloadClientRow, url: &str, category: &str, reject_if_present: 
             res.status
         )));
     }
+    let answer = res.text();
     // qBittorrent 4.x answers 200 `Fails.` for a torrent it cannot read.
-    if res.text().trim() == "Fails." {
+    if answer.trim() == "Fails." {
         return Err(Error::Unobtainable(
             "the download client could not read this torrent".into(),
         ));
     }
+    // New only when the add answered `Ok.` for a hash known before it and missing from a list
+    // actually read; a recovered hash may be another torrent's.
+    let disposition = if answer.trim() == "Ok." && listed && hash.is_some() {
+        Disposition::Created
+    } else {
+        Disposition::Unknown
+    };
     if hash.is_none() {
         hash = recover_new_hash(&base, &cookie, &categories, &before);
     }
@@ -335,7 +350,7 @@ pub fn add(c: &DownloadClientRow, url: &str, category: &str, reject_if_present: 
     if reject_if_present && before.contains(&hash.to_lowercase()) {
         return Err(client::already_held(&hash));
     }
-    Ok(hash)
+    Ok(Added { hash, disposition })
 }
 
 pub fn check(base: &str, settings: &Settings) -> R<()> {

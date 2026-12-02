@@ -1206,12 +1206,8 @@ async fn a_manual_grab_reaches_the_client_and_the_queue_actions_drive_it() {
             Some(&json!({ "downloadUrl": magnet, "force": true, "infoUrl": "javascript:x" })),
         )
         .await;
-    assert_eq!(
-        (r.status, body(&r)),
-        (200, json!({ "torrentHash": HASH })),
-        "{:?}",
-        body(&r)
-    );
+    assert_eq!(r.status, 200, "{:?}", body(&r));
+    let grabbed = body(&r);
     let add = qbit.hits_to("/api/v2/torrents/add");
     assert_eq!(add.len(), 1);
     assert!(add[0].body.contains("category=movies"), "{}", add[0].body);
@@ -1231,6 +1227,7 @@ async fn a_manual_grab_reaches_the_client_and_the_queue_actions_drive_it() {
     .unwrap();
     assert_eq!(info, None, "only an http(s) info URL is kept");
     let row = i64::from(row);
+    assert_eq!(grabbed, transfer(&h, row, "created").await);
 
     h.job("ImportCompleted", None).await.unwrap();
     assert_eq!(
@@ -1367,13 +1364,12 @@ async fn a_release_goes_by_a_reference_that_carries_no_credential() {
     assert!(foreign.hits().is_empty() && files.hits().is_empty());
 
     let r = grab(&reference).await;
+    assert_eq!(r.status, 200, "{:?}", body(&r));
     assert_eq!(
-        (r.status, body(&r)),
-        (
-            200,
-            json!({ "torrentHash": fk_plugin_download::client::info_hash(TORRENT).unwrap() })
-        )
+        body(&r)["torrentHash"],
+        json!(fk_plugin_download::client::info_hash(TORRENT).unwrap())
     );
+    assert_eq!(body(&r)["transfer"]["disposition"], "created");
     let fetched = files.hits();
     assert_eq!(fetched.len(), 1);
     assert!(
@@ -1468,6 +1464,359 @@ async fn a_replacing_search_ignores_the_pending_grab() {
     h.finish().await;
 }
 
+fn feed_of(titles: &[String]) -> Vec<u8> {
+    let items: String = titles
+        .iter()
+        .map(|t| format!(r#"<item><title>{t}</title><link>http://dl.test/{t}.torrent</link><size>1000</size></item>"#))
+        .collect();
+    format!(r#"<?xml version="1.0"?><rss><channel>{items}</channel></rss>"#).into_bytes()
+}
+
+/// The sweep's search as the core sends it: the system principal, no user.
+async fn system_search(h: &Harness, path: &str, query: &[(&str, &str)]) -> HttpResponse {
+    use fliks_plugin_sdk::harness::fliks_server::plugins::Principal;
+    let mut r = request("GET", path, query, b"");
+    r.principal = Principal::System;
+    h.http(r).await.unwrap()
+}
+
+/// `summary=1` adds what the search found to the few releases answered; without it the answer is
+/// the bare list, byte for byte.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sweep_search_summary_counts_what_the_bounded_list_leaves_out() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let media = add_movie(&h, "Some Movie").await;
+    let path = format!("/{media}/releases");
+    let summary = |r: &HttpResponse| body(r)["summary"].clone();
+    let skipped = |why: &str| json!({ "total": 0, "eligible": 0, "returned": 0, "rejections": [], "skipped": why });
+    let r = system_search(&h, &path, &[("summary", "1")]).await;
+    assert_eq!(
+        body(&r),
+        json!({ "releases": [], "summary": skipped("no_client") })
+    );
+
+    add_qbit(&h, &fake_qbit()).await;
+    let r = system_search(&h, &path, &[("summary", "1")]).await;
+    assert_eq!(summary(&r), skipped("no_indexer"));
+    h.set_config("auto_acquisition_paused", Some("true")).await;
+    let r = system_search(&h, &path, &[("summary", "1")]).await;
+    assert_eq!(summary(&r), skipped("paused"));
+    h.set_config("auto_acquisition_paused", None).await;
+
+    let titles: Vec<String> = (0..20)
+        .map(|i| format!("Some.Movie.2020.1080p.WEB-G{i:02}"))
+        .collect();
+    let feed = feed_of(&titles);
+    let tracker = Stub::start(move |_, _, _| (200, vec![], feed.clone()));
+    route(&h, "twenty.test", "10.77.0.1", 80, &tracker);
+    let mut db = plugin_db(&h).await;
+    add_indexer(
+        &mut db,
+        "twenty",
+        json!({ "baseUrl": "http://twenty.test/api", "apiKey": "k" }),
+    )
+    .await;
+    h.restart().await;
+
+    // The movie's profile allows nothing: all twenty are found, none is answered.
+    let r = system_search(&h, &path, &[("summary", "1")]).await;
+    assert_eq!(r.status, 200, "{:?}", body(&r));
+    assert_eq!(body(&r)["releases"], json!([]));
+    // Each release counts once under its code.
+    assert_eq!(
+        summary(&r),
+        json!({
+            "total": 20, "eligible": 0, "returned": 0,
+            "rejections": [{ "code": "QUALITY_NOT_ALLOWED", "count": 20 }], "skipped": null
+        })
+    );
+    let bare = system_search(&h, &path, &[]).await;
+    assert_eq!(bare.body, b"[]");
+
+    sqlx::query(r#"UPDATE quality_profiles SET items = '[{"quality":{"id":16},"allowed":true}]'"#)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    let r = system_search(&h, &path, &[("summary", "1")]).await;
+    assert_eq!(body(&r)["releases"].as_array().map(Vec::len), Some(3));
+    assert_eq!(
+        summary(&r),
+        json!({ "total": 20, "eligible": 20, "returned": 3, "rejections": [], "skipped": null })
+    );
+    let bare = system_search(&h, &path, &[]).await;
+    assert_eq!(bare.status, 200);
+    assert_eq!(
+        bare.body,
+        serde_json::to_vec(&body(&r)["releases"]).unwrap(),
+        "the list without the summary is unchanged"
+    );
+    let user = h
+        .proxy("GET", &format!("/{media}/releases?summary=1"), None)
+        .await;
+    assert!(body(&user).is_array(), "only the sweep's search is wrapped");
+
+    // No profile, no want: searched, nothing eligible.
+    let profile: Option<i32> =
+        sqlx::query_scalar(r#"SELECT "qualityProfileId" FROM wants WHERE "mediaId" = $1"#)
+            .bind(media as i32)
+            .fetch_one(&h.pool)
+            .await
+            .unwrap();
+    let want = |profile: Option<i32>| {
+        let h = &h;
+        async move {
+            sqlx::query(r#"UPDATE wants SET "qualityProfileId" = $1 WHERE "mediaId" = $2"#)
+                .bind(profile)
+                .bind(media as i32)
+                .execute(&h.pool)
+                .await
+                .unwrap()
+        }
+    };
+    want(None).await;
+    let r = system_search(&h, &path, &[("summary", "1")]).await;
+    assert_eq!(body(&r)["releases"], json!([]));
+    assert_eq!(
+        summary(&r),
+        json!({ "total": 20, "eligible": 0, "returned": 0, "rejections": [], "skipped": "unwanted" })
+    );
+    want(profile).await;
+
+    // A special with no episode title is not searched.
+    let show = add_work(&h, "Some Show", "series", None).await;
+    let special: i32 = sqlx::query_scalar(
+        r#"WITH g AS (INSERT INTO item_groups ("mediaId", "number", monitored) VALUES ($1, 0, true) RETURNING id)
+           INSERT INTO items ("mediaId", "editionId", "groupId", "number", monitored)
+           SELECT $1, (SELECT id FROM editions WHERE "mediaId" = $1), g.id, 3, true FROM g RETURNING id"#,
+    )
+    .bind(show as i32)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    let r = system_search(
+        &h,
+        &format!("/{show}/items/{special}/releases"),
+        &[("summary", "1")],
+    )
+    .await;
+    assert_eq!(summary(&r), skipped("no_title"), "{:?}", body(&r));
+
+    let magnet = format!("magnet:?xt=urn:btih:{HASH}&dn=Some.Movie.2020.1080p");
+    let b = json!({ "downloadUrl": magnet, "force": true });
+    assert_eq!(
+        h.proxy("POST", &format!("/{media}/grab"), Some(&b))
+            .await
+            .status,
+        200
+    );
+    let r = system_search(&h, &path, &[("summary", "1")]).await;
+    assert_eq!(summary(&r), skipped("pending_grab"));
+    h.finish().await;
+}
+
+async fn history_ids(h: &Harness) -> Vec<i64> {
+    let ids: Vec<i32> = sqlx::query_scalar(r#"SELECT "id" FROM "download_history" ORDER BY "id""#)
+        .fetch_all(&mut plugin_db(h).await)
+        .await
+        .unwrap();
+    ids.into_iter().map(i64::from).collect()
+}
+
+async fn transfer(h: &Harness, row: i64, disposition: &str) -> Value {
+    json!({
+        "torrentHash": HASH,
+        "transfer": { "ref": ref_of(h, row).await, "disposition": disposition },
+    })
+}
+
+/// A grab names the queue row it leads to and says `created` only for a torrent the client did not
+/// hold that no open row holds either.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_qbittorrent_grab_says_whether_it_made_a_new_transfer() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    add_qbit(&h, &fake_qbit()).await;
+    let movie = add_movie(&h, "Some Movie").await;
+    let other = add_movie(&h, "Other Movie").await;
+    let magnet = format!("magnet:?xt=urn:btih:{HASH}&dn=Some.Movie.2020.1080p");
+    let grab = |media: i64| {
+        let b = json!({ "downloadUrl": magnet, "force": true });
+        let path = format!("/{media}/grab");
+        let h = &h;
+        async move { h.proxy("POST", &path, Some(&b)).await }
+    };
+
+    let r = grab(movie).await;
+    let [first] = history_ids(&h).await[..] else {
+        panic!("one row");
+    };
+    assert_eq!(
+        (r.status, body(&r)),
+        (200, transfer(&h, first, "created").await)
+    );
+
+    // Held already, by this media's own row: that row, no new one.
+    let r = grab(movie).await;
+    assert_eq!(history_ids(&h).await, [first]);
+    assert_eq!(
+        (r.status, body(&r)),
+        (200, transfer(&h, first, "reused").await)
+    );
+
+    // Held already, for another media: a new row on the same torrent.
+    let r = grab(other).await;
+    let [_, second] = history_ids(&h).await[..] else {
+        panic!("two rows");
+    };
+    assert_eq!(
+        (r.status, body(&r)),
+        (200, transfer(&h, second, "reused").await)
+    );
+
+    // Gone from the client while an open row still holds its hash: added again, still not distinct.
+    assert_eq!(act(&h, "remove", first).await.status, 200);
+    let r = grab(movie).await;
+    let [_, _, third] = history_ids(&h).await[..] else {
+        panic!("three rows");
+    };
+    assert_eq!(
+        (r.status, body(&r)),
+        (200, transfer(&h, third, "reused").await)
+    );
+    h.finish().await;
+}
+
+/// One grab through a qBittorrent that lists nothing (`listed`) or fails the list, and answers its
+/// add with `added`: the answer and the one row it recorded.
+async fn grab_through_qbit(listed: bool, added: &'static str) -> Option<(HttpResponse, Value)> {
+    let h = Harness::start(setup()).await?;
+    let qbit = Stub::start(
+        move |_, target, _| match target.split('?').next().unwrap_or("") {
+            "/api/v2/auth/login" => (
+                200,
+                vec![("set-cookie", "SID=s; path=/".into())],
+                b"Ok.".to_vec(),
+            ),
+            "/api/v2/torrents/add" => (200, vec![], added.as_bytes().to_vec()),
+            "/api/v2/torrents/info" if listed => (200, vec![], b"[]".to_vec()),
+            _ => (500, vec![], vec![]),
+        },
+    );
+    add_qbit(&h, &qbit).await;
+    let media = add_movie(&h, "Some Movie").await;
+    let magnet = format!("magnet:?xt=urn:btih:{HASH}&dn=Some.Movie.2020.1080p");
+    let r = h
+        .proxy(
+            "POST",
+            &format!("/{media}/grab"),
+            Some(&json!({ "downloadUrl": magnet, "force": true })),
+        )
+        .await;
+    let [row] = history_ids(&h).await[..] else {
+        panic!("one row");
+    };
+    let unknown = transfer(&h, row, "unknown").await;
+    h.finish().await;
+    Some((r, unknown))
+}
+
+/// Without a list actually read, or an add answered `Ok.`, nothing tells a new torrent from a held one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_qbittorrent_grab_it_cannot_verify_claims_no_creation() {
+    for (listed, added) in [(false, "Ok."), (true, ""), (true, "Ok, maybe")] {
+        let Some((r, unknown)) = grab_through_qbit(listed, added).await else {
+            return;
+        };
+        assert_eq!((r.status, body(&r)), (200, unknown), "{listed} {added:?}");
+    }
+}
+
+/// Transmission whose `torrent-add` answers `reply` and whose one torrent carries the movie label.
+fn transmission_answering(reply: Arc<Mutex<Value>>) -> Stub {
+    let session = Mutex::new(false);
+    Stub::start(move |_, _, body| {
+        if !std::mem::replace(&mut *session.lock().unwrap(), true) {
+            return (409, vec![("x-transmission-session-id", "s".into())], vec![]);
+        }
+        let req: Value = serde_json::from_str(body).unwrap_or_default();
+        let arguments = match req["method"].as_str().unwrap_or("") {
+            "torrent-add" => reply.lock().unwrap().clone(),
+            "torrent-get" => json!({ "torrents": [{ "hashString": HASH, "labels": ["movies"] }] }),
+            _ => json!({}),
+        };
+        let out = json!({ "result": "success", "arguments": arguments });
+        (200, vec![], out.to_string().into_bytes())
+    })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_transmission_grab_says_whether_it_made_a_new_transfer() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let reply = Arc::new(Mutex::new(json!({
+        "torrent-added": { "id": 1, "hashString": HASH, "name": "Some.Movie.2020.1080p" }
+    })));
+    let tr = transmission_answering(reply.clone());
+    route(&h, "transmission.test", "10.77.0.3", 9091, &tr);
+    let settings = json!({ "host": "transmission.test", "port": 9091, "category": "fliks", "movieCategory": "movies" });
+    let r = h
+        .proxy(
+            "POST",
+            "/download-clients",
+            Some(&json!({ "name": "tr", "implementation": "transmission", "settings": settings })),
+        )
+        .await;
+    assert_eq!(r.status, 201, "{:?}", body(&r));
+    let movie = add_movie(&h, "Some Movie").await;
+    let other = add_movie(&h, "Other Movie").await;
+    let third = add_movie(&h, "Third Movie").await;
+    let magnet = format!("magnet:?xt=urn:btih:{HASH}&dn=Some.Movie.2020.1080p");
+    let grab = |media: i64| {
+        let b = json!({ "downloadUrl": magnet, "force": true });
+        let path = format!("/{media}/grab");
+        let h = &h;
+        async move { h.proxy("POST", &path, Some(&b)).await }
+    };
+
+    let r = grab(movie).await;
+    let [first] = history_ids(&h).await[..] else {
+        panic!("one row");
+    };
+    assert_eq!(
+        (r.status, body(&r)),
+        (200, transfer(&h, first, "created").await)
+    );
+
+    *reply.lock().unwrap() = json!({
+        "torrent-duplicate": { "id": 1, "hashString": HASH, "name": "Some.Movie.2020.1080p" }
+    });
+    let r = grab(movie).await;
+    assert_eq!(
+        (r.status, body(&r)),
+        (200, transfer(&h, first, "reused").await)
+    );
+    let r = grab(other).await;
+    let [_, second] = history_ids(&h).await[..] else {
+        panic!("two rows");
+    };
+    assert_eq!(
+        (r.status, body(&r)),
+        (200, transfer(&h, second, "reused").await)
+    );
+
+    // An answer naming neither is no grab at all.
+    *reply.lock().unwrap() = json!({});
+    let r = grab(third).await;
+    assert_eq!(r.status, 500, "{:?}", body(&r));
+    assert!(body(&r).get("transfer").is_none());
+    assert_eq!(history_ids(&h).await.len(), 2);
+    h.finish().await;
+}
+
 /// qBittorrent that already holds a newer torrent of someone else, in a category Fliks does not
 /// manage, and files what it is sent under the category asked.
 fn qbit_with_a_foreign_torrent(foreign: &'static str) -> Stub {
@@ -1525,11 +1874,13 @@ async fn a_hash_recovered_after_an_add_is_one_of_the_managed_categories() {
             })),
         )
         .await;
+    let [row] = history_ids(&h).await[..] else {
+        panic!("one row");
+    };
+    // The recovered hash is the newest unseen torrent, not affirmed to be this one.
     assert_eq!(
         (r.status, body(&r)),
-        (200, json!({ "torrentHash": HASH })),
-        "{:?}",
-        body(&r)
+        (200, transfer(&h, row, "unknown").await)
     );
     h.finish().await;
 }
@@ -1682,11 +2033,12 @@ async fn a_grab_reaches_transmission_and_the_queue_actions_drive_it() {
             Some(&json!({ "downloadUrl": magnet, "force": true })),
         )
         .await;
+    let [row] = history_ids(&h).await[..] else {
+        panic!("one row");
+    };
     assert_eq!(
         (r.status, body(&r)),
-        (200, json!({ "torrentHash": HASH })),
-        "{:?}",
-        body(&r)
+        (200, transfer(&h, row, "created").await)
     );
     assert_eq!(
         rpc_calls(&tr, "torrent-add")[0]["arguments"]["filename"],
