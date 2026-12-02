@@ -6,7 +6,7 @@
   "plugins/bnf": "1.0.0",
   "plugins/googlebooks": "1.0.1",
   "plugins/tvdb": "1.3.0",
-  "plugins/audible": "1.0.0",
+  "plugins/audible": "1.1.0",
   "plugins/audnexus": "1.0.1",
   "plugins/librivox": "1.1.0",
   "plugins/gutenberg": "1.1.0",
