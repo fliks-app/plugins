@@ -1389,7 +1389,7 @@ dependencies = [
 
 [[package]]
 name = "fk-plugin-fanarttv"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "fliks-plugin-sdk",
  "fliks-plugin-sdk-provider",
