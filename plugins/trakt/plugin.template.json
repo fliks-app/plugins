@@ -1,0 +1,141 @@
+{
+  "id": "fliks.trakt",
+  "pluginApi": 3,
+  "name": "Trakt",
+  "fliks": ">=7.4.0 <8.0.0",
+  "author": "Fliks",
+  "description": "Syncs each user's watch history with their Trakt account, both ways. Needs your own Trakt API app.",
+  "license": "AGPL-3.0-or-later",
+  "homepage": "https://trakt.tv",
+  "logo": "logo.svg",
+  "kind": "process",
+  "runtime": "wasm",
+  "memoryMb": 64,
+  "database": {
+    "schema": true,
+    "coreRefs": [],
+    "secrets": [
+      { "table": "links", "column": "auth", "jsonPath": "accessToken" },
+      { "table": "links", "column": "auth", "jsonPath": "refreshToken" },
+      { "table": "pending", "column": "deviceCode" }
+    ]
+  },
+  "scopes": ["watched:read", "watched:write", "config:rw"],
+  "ingestRoots": [],
+  "routes": [
+    { "method": "GET", "path": "/account/status", "policy": "read:Media" },
+    { "method": "POST", "path": "/account/start", "policy": "read:Media" },
+    { "method": "POST", "path": "/account/poll", "policy": "read:Media" },
+    { "method": "POST", "path": "/account/disconnect", "policy": "read:Media" }
+  ],
+  "jobs": [
+    {
+      "name": "Reconcile",
+      "cron": "*/30 * * * *",
+      "triggerable": true,
+      "labelKey": "trakt.jobs.reconcile"
+    }
+  ],
+  "ui": {
+    "contributions": [
+      {
+        "id": "fliks-trakt.settings.general",
+        "slot": "settings.page",
+        "weight": 100,
+        "labelKey": "trakt.config.title",
+        "action": {
+          "kind": "route",
+          "path": "/admin/settings/plugins/fliks.trakt/general"
+        }
+      },
+      {
+        "id": "fliks-trakt.account.connections",
+        "slot": "account.connections",
+        "weight": 100,
+        "labelKey": "trakt.account.label",
+        "action": {
+          "kind": "route",
+          "path": "/plugins/fliks.trakt/account"
+        }
+      }
+    ],
+    "configPages": [
+      {
+        "id": "general",
+        "labelKey": "trakt.config.title",
+        "subtitleKey": "trakt.config.subtitle",
+        "fields": [
+          {
+            "key": "clientId",
+            "type": "text",
+            "labelKey": "trakt.config.clientId",
+            "hint": "trakt.config.clientId_hint"
+          },
+          {
+            "key": "clientSecret",
+            "type": "text",
+            "labelKey": "trakt.config.clientSecret",
+            "hint": "trakt.config.clientSecret_hint",
+            "secret": true
+          },
+          {
+            "kind": "caption",
+            "textKey": "trakt.config.caption"
+          }
+        ]
+      },
+      {
+        "id": "account",
+        "kind": "account-link",
+        "labelKey": "trakt.account.label",
+        "descriptionKey": "trakt.account.description",
+        "mode": "device",
+        "routes": {
+          "status": "/account/status",
+          "start": "/account/start",
+          "poll": "/account/poll",
+          "disconnect": "/account/disconnect"
+        }
+      }
+    ]
+  },
+  "i18n": {
+    "en": {
+      "trakt.jobs.reconcile": "Sync watch history with Trakt",
+      "trakt.config.title": "Trakt",
+      "trakt.config.subtitle": "The Trakt API app that users link their accounts through.",
+      "trakt.config.clientId": "Client ID",
+      "trakt.config.clientId_hint": "From your own Trakt API app (app.trakt.tv/settings/apps). Set its redirect URI to urn:ietf:wg:oauth:2.0:oob.",
+      "trakt.config.clientSecret": "Client secret",
+      "trakt.config.clientSecret_hint": "The client secret of the same Trakt API app.",
+      "trakt.config.caption": "Each user then links their Trakt account in Account > Connected accounts. Watch history is synced both ways every 30 minutes.",
+      "trakt.account.label": "Trakt",
+      "trakt.account.description": "Mirror your watch history with your Trakt account."
+    },
+    "fr": {
+      "trakt.description": "Synchronise l'historique de visionnage de chaque utilisateur avec son compte Trakt, dans les deux sens. Nécessite votre propre application d'API Trakt.",
+      "trakt.jobs.reconcile": "Synchroniser l'historique de visionnage avec Trakt",
+      "trakt.config.title": "Trakt",
+      "trakt.config.subtitle": "L'application d'API Trakt par laquelle les utilisateurs lient leur compte.",
+      "trakt.config.clientId": "Identifiant client",
+      "trakt.config.clientId_hint": "Issu de votre propre application d'API Trakt (app.trakt.tv/settings/apps). Son URI de redirection doit être urn:ietf:wg:oauth:2.0:oob.",
+      "trakt.config.clientSecret": "Secret client",
+      "trakt.config.clientSecret_hint": "Le secret client de la même application d'API Trakt.",
+      "trakt.config.caption": "Chaque utilisateur lie ensuite son compte Trakt dans Compte > Comptes connectés. L'historique est synchronisé dans les deux sens toutes les 30 minutes.",
+      "trakt.account.label": "Trakt",
+      "trakt.account.description": "Synchronisez votre historique de visionnage avec votre compte Trakt."
+    },
+    "de": {
+      "trakt.description": "Gleicht den Wiedergabeverlauf jedes Benutzers in beide Richtungen mit seinem Trakt-Konto ab. Erfordert eine eigene Trakt-API-App."
+    },
+    "es": {
+      "trakt.description": "Sincroniza el historial de reproducción de cada usuario con su cuenta de Trakt, en ambos sentidos. Requiere tu propia aplicación de API de Trakt."
+    },
+    "it": {
+      "trakt.description": "Sincronizza la cronologia di visione di ogni utente con il suo account Trakt, in entrambe le direzioni. Richiede una app API Trakt personale."
+    },
+    "pt": {
+      "trakt.description": "Sincroniza o histórico de visualização de cada utilizador com a sua conta Trakt, nos dois sentidos. Requer a sua própria aplicação de API do Trakt."
+    }
+  }
+}

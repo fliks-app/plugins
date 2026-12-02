@@ -23,10 +23,15 @@ from the plugin catalogue in **Settings → Advanced → Plugins**.
 | [`plugins/fanarttv`](plugins/fanarttv/README.md) | `fliks.fanarttv`: artist images and album covers from Fanart.tv | AGPL-3.0-or-later |
 | [`plugins/music-lists`](plugins/music-lists/README.md) | `fliks.musiclists`: follow the albums and tracks of ListenBrainz, Last.fm, Spotify, Deezer and MusicBrainz lists | AGPL-3.0-or-later |
 | [`plugins/lrclib`](plugins/lrclib/README.md) | `fliks.lrclib`: synced and plain lyrics from LRCLIB | AGPL-3.0-or-later |
+| [`plugins/trakt`](plugins/trakt/README.md) | `fliks.trakt`: two-way sync of watched state with Trakt | AGPL-3.0-or-later |
+| [`plugins/simkl`](plugins/simkl/README.md) | `fliks.simkl`: two-way sync of watched state with Simkl | AGPL-3.0-or-later |
+| [`plugins/mdblist`](plugins/mdblist/README.md) | `fliks.mdblist`: two-way sync of watched state with MDBList | AGPL-3.0-or-later |
 
 [`crates/provider-common`](crates/provider-common) holds what several provider plugins share (language
 codes, the HTTP status mapping, the book and comic models and ISBN); it is a library, not a plugin. Each provider
 keeps its own parser and golden fixtures (`src/parse.rs`, `tests/fixtures`).
+[`crates/watched-sync`](crates/watched-sync) holds what the watched-state sync plugins share (the `account-link`
+routes, per-user tokens and cursors, the reconcile loop and a paced JSON HTTP call); it is a library, not a plugin.
 [`crates/direct-source`](crates/direct-source) holds what the plugins that add a book from a free source
 share (a redirect-following download, files under `/data`, the resolve and ingest host calls).
 
