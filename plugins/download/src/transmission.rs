@@ -1,6 +1,6 @@
 //! Transmission RPC. Fliks's category is a Transmission label (Transmission 3.0 and later).
 
-use crate::client::{self, Fetched, Torrent, TorrentFile, client_err, no_host};
+use crate::client::{self, Added, Disposition, Fetched, Torrent, TorrentFile, client_err, no_host};
 use crate::db::DownloadClientRow;
 use crate::error::{Error, R};
 use crate::net::{self, Body};
@@ -251,7 +251,7 @@ pub fn delete(c: &DownloadClientRow, hash: &str, delete_files: bool) -> R<()> {
     rpc(&c.settings, "torrent-remove", args, T15).map(|_| ())
 }
 
-pub fn add(c: &DownloadClientRow, url: &str, category: &str, reject_if_present: bool) -> R<String> {
+pub fn add(c: &DownloadClientRow, url: &str, category: &str, reject_if_present: bool) -> R<Added> {
     let s = &c.settings;
     let args = match client::fetch(url)? {
         Fetched::Magnet(m) => json!({ "filename": m }),
@@ -266,7 +266,10 @@ pub fn add(c: &DownloadClientRow, url: &str, category: &str, reject_if_present: 
         return match (held, reject_if_present) {
             (false, _) => Err(client::held_outside_category()),
             (true, true) => Err(client::already_held(&hash)),
-            (true, false) => Ok(hash),
+            (true, false) => Ok(Added {
+                hash,
+                disposition: Disposition::Reused,
+            }),
         };
     }
     let hash = hash_of("torrent-added").ok_or_else(|| {
@@ -277,7 +280,10 @@ pub fn add(c: &DownloadClientRow, url: &str, category: &str, reject_if_present: 
         let args = json!({ "ids": [hash], "labels": [category] });
         rpc(s, "torrent-set", args, T60)?;
     }
-    Ok(hash)
+    Ok(Added {
+        hash,
+        disposition: Disposition::Created,
+    })
 }
 
 pub fn check(settings: &Settings) -> R<()> {

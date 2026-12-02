@@ -44,6 +44,36 @@ Several rows can hold one torrent (one release grabbed for two media). A row tha
 torrent and its files only when no other open row (`grabbed`, `importing`, `import_failed`) holds
 its hash; `client::delete` is the one place that decides.
 
+## What the core reads
+
+A grab answers `{torrentHash, transfer: {ref, disposition}}`. `ref` is the queue ref of the row the
+grab leads to (the one `queue.set` reports). `disposition` is `created` only when the client
+affirmed a torrent it did not hold (Transmission's `torrent-added`; for qBittorrent, a hash known
+before the add and missing from a list actually read) and no `grabbed`, `importing` or
+`import_failed` row holds that hash; `reused` when the client or an open row already held it;
+`unknown` otherwise (qBittorrent's list unreadable, an add answered with anything but `Ok.`, or a
+hash recovered after the add). A `reused` grab may still answer a new `ref` on the same torrent,
+so a host retires an old transfer only on `created`, never because the refs differ.
+
+Limits: qBittorrent's list covers the managed categories only, so a very old 4.x that accepts a
+duplicate held in another category can answer `created` for that foreign torrent (its hash is no
+managed row's). The hash of a v2-only `.torrent` is the SHA-1 of its info dictionary, not the id
+qBittorrent lists it by, so such a row is never matched to its torrent (a tracking gap, not a false
+`created`: a held one is refused). An `import_failed` row and a later grab of the same torrent
+each hold a row on that one torrent (the grab answers `reused`): removing either deletes it.
+
+The sweep's search (system principal) answers the bare list of at most 3 releases it would grab.
+With `summary=1` it answers `{releases, summary}` instead, `releases` being that same list and
+`summary` `{total, eligible, returned, rejections: [{code, count}], skipped}`: the releases found and
+scored, those it would take before the cap, those answered, and for each code (the core's
+rejection codes, then `not_allowed`, `language_not_allowed`, `other_family`,
+`format_not_ingestable`, `not_a_season_pack`) the number of releases it passed over. `skipped` is
+null when the search ran, else `paused` (automatic acquisition paused), `no_client` (no enabled
+download client), `pending_grab` (a grab of the target is pending; not with `replace=1`),
+`no_indexer` (no enabled indexer), `no_title` (a special with no episode title to search it by) or
+`unwanted` (searched, but the target wants nothing: none eligible). A user's search ignores
+`summary`.
+
 ## Outbound requests and budgets
 
 Every export that sends sets its guest budget on entry (`rt::budgets`, `src/lib.rs`), and every

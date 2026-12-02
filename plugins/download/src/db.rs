@@ -1091,6 +1091,19 @@ pub mod history {
         )
     }
 
+    /// Whether a row a queue removal would delete the torrent of (`grabbed`, `importing`,
+    /// `import_failed`) holds this hash.
+    pub fn open_with_hash(hash: &str) -> R<bool> {
+        Ok(first::<HistoryRow>(
+            &format!(
+                r#"SELECT {COLUMNS} FROM "download_history" WHERE LOWER("torrentHash") = LOWER($1)
+                   AND "status" IN ('grabbed', 'importing', 'import_failed') LIMIT 1"#
+            ),
+            &[text(hash)],
+        )?
+        .is_some())
+    }
+
     pub fn insert_grab(g: &Grab) -> R<HistoryRow> {
         let sql = format!(
             r#"INSERT INTO "download_history"

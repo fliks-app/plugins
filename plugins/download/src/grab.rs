@@ -1,9 +1,9 @@
 //! Search, scoring, grabs and the automatic sweeps (`RssSync`) and the releases the core sweep asks for.
 
+use crate::client::Disposition;
 use crate::config;
 use crate::db::{
-    Coverage, DownloadClientRow, HistoryRow, IndexerRow, blocklist, clients, history, indexers,
-    release_refs,
+    Coverage, DownloadClientRow, IndexerRow, blocklist, clients, history, indexers, release_refs,
 };
 use crate::error::{Error, R};
 use crate::torznab::{self, Ids, Kind, Release, Round};
@@ -435,27 +435,119 @@ fn rank(target: &Target, indexers: &[IndexerRow], releases: &[Release]) -> R<Vec
 /// Every release without a rejection, best first, capped: a dead link costs a fetch each.
 /// A season target takes packs only; its loose episodes are grabbed as episode targets.
 pub fn pick(sorted: &[Ranked], target: &Target) -> Vec<usize> {
-    let season_only = is_season(target);
+    if !wanted(target) {
+        return vec![];
+    }
+    sorted
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| passed_over(r, target).is_empty())
+        .map(|(i, _)| i)
+        .take(3)
+        .collect()
+}
+
+fn wanted(target: &Target) -> bool {
+    target
+        .want
+        .as_ref()
+        .is_some_and(|w| w.decision != WantDecision::Skip)
+}
+
+/// Why `pick` passes a release over, each code once: the core's rejections, then this plugin's own.
+pub fn passed_over(r: &Ranked, target: &Target) -> Vec<String> {
     let book = target.kind == "book";
     let strict = matches!(target.kind.as_str(), "comic" | "album");
-    match &target.want {
-        Some(w) if w.decision != WantDecision::Skip => sorted
+    let mut why: Vec<String> = vec![];
+    let mut add = |code: &str| {
+        if !why.iter().any(|w| w == code) {
+            why.push(code.to_owned());
+        }
+    };
+    for rejection in &r.scored.rejections {
+        add(&rejection.code);
+    }
+    if (strict || book) && !r.scored.allowed {
+        add("not_allowed");
+    }
+    if book {
+        if !r.scored.language_allowed {
+            add("language_not_allowed");
+        }
+        if title_family(&r.raw.title).is_some_and(|f| f != target.family) {
+            add("other_family");
+        }
+        if !ingestable(&r.raw.title, target.family) {
+            add("format_not_ingestable");
+        }
+    }
+    if is_season(target) && !r.scored.whole_group {
+        add("not_a_season_pack");
+    }
+    why
+}
+
+/// What a sweep's search found beyond the few releases it answers.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Summary {
+    /// The releases found and scored.
+    pub total: usize,
+    /// Those `pick` would take, before its cap.
+    pub eligible: usize,
+    /// Those answered.
+    pub returned: usize,
+    /// Each code with the number of releases it passed over, in first-seen order.
+    pub rejections: Vec<(String, usize)>,
+    /// Why no search ran (or, for `unwanted`, why nothing found is eligible).
+    pub skipped: Option<&'static str>,
+}
+
+impl Summary {
+    fn skipped(why: &'static str) -> Self {
+        Self {
+            skipped: Some(why),
+            ..Self::default()
+        }
+    }
+
+    fn of(scored: &[Ranked], target: &Target, returned: usize) -> Self {
+        let mut s = Self {
+            total: scored.len(),
+            returned,
+            ..Self::default()
+        };
+        if !wanted(target) {
+            s.skipped = Some("unwanted");
+            return s;
+        }
+        for r in scored {
+            let why = passed_over(r, target);
+            if why.is_empty() {
+                s.eligible += 1;
+            }
+            for code in why {
+                match s.rejections.iter_mut().find(|(c, _)| *c == code) {
+                    Some((_, n)) => *n += 1,
+                    None => s.rejections.push((code, 1)),
+                }
+            }
+        }
+        s
+    }
+
+    pub fn to_wire(&self) -> Value {
+        let rejections: Vec<Value> = self
+            .rejections
             .iter()
-            .enumerate()
-            .filter(|(_, r)| r.scored.rejections.is_empty())
-            .filter(|(_, r)| !strict || r.scored.allowed)
-            .filter(|(_, r)| {
-                !book
-                    || (r.scored.allowed
-                        && r.scored.language_allowed
-                        && title_family(&r.raw.title).is_none_or(|f| f == target.family)
-                        && ingestable(&r.raw.title, target.family))
-            })
-            .filter(|(_, r)| !season_only || r.scored.whole_group)
-            .map(|(i, _)| i)
-            .take(3)
-            .collect(),
-        _ => vec![],
+            .map(|(code, count)| json!({ "code": code, "count": count }))
+            .collect();
+        json!({
+            "total": self.total,
+            "eligible": self.eligible,
+            "returned": self.returned,
+            "rejections": rejections,
+            "skipped": self.skipped,
+        })
     }
 }
 
@@ -889,26 +981,40 @@ struct GrabArgs<'a> {
     replace: bool,
 }
 
-/// A grab's answer: its torrent and the queue ref of the row it leads to.
-fn answer(hash: &str, row: &HistoryRow) -> Value {
-    json!({ "torrentHash": hash, "ref": poller::queue_ref(row) })
+/// The transfer a grab leads to: its torrent, the queue ref of its row and whether the client made a
+/// new torrent for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transfer {
+    pub hash: String,
+    pub queue_ref: String,
+    pub disposition: Disposition,
+}
+
+impl Transfer {
+    pub fn to_wire(&self) -> Value {
+        json!({
+            "torrentHash": self.hash,
+            "transfer": { "ref": self.queue_ref, "disposition": self.disposition.as_str() },
+        })
+    }
 }
 
 /// Adds the torrent, records the row, publishes the grab and hands the notification to the
 /// task lane (its senders must not hold the user's click).
-fn grab_and_record(a: GrabArgs) -> R<Value> {
+fn grab_and_record(a: GrabArgs) -> R<Transfer> {
     info!(
         "AutoGrab[{}]: sending \"{}\" to the download client — {}",
         a.media.as_str(),
         a.source_title,
         fliks_plugin_sdk::log::redact_url(&a.download_url)
     );
-    let hash = client::add(
+    let added = client::add(
         a.client,
         &a.download_url,
         a.media.as_str(),
         a.reject_if_present,
     )?;
+    let hash = added.hash;
     let cov = coverage_columns(a.coverage.as_ref());
     if let Some(existing) = history::latest_by_hash(&hash)?
         && existing.media_id == Some(a.media_id.into())
@@ -925,8 +1031,18 @@ fn grab_and_record(a: GrabArgs) -> R<Value> {
             existing.id
         );
         history::fill_coverage(existing.id, &cov)?;
-        return Ok(answer(&hash, &existing));
+        return Ok(Transfer {
+            queue_ref: poller::queue_ref(&existing),
+            hash,
+            disposition: Disposition::Reused,
+        });
     }
+    // Removing another row that holds this torrent would delete it: it is not a distinct one.
+    let disposition = match added.disposition {
+        Disposition::Created if hash.is_empty() => Disposition::Unknown,
+        Disposition::Created if history::open_with_hash(&hash)? => Disposition::Reused,
+        d => d,
+    };
     let row = history::insert_grab(&history::Grab {
         source_title: decode_html_entities(&a.source_title),
         quality: a.quality.clone(),
@@ -963,7 +1079,11 @@ fn grab_and_record(a: GrabArgs) -> R<Value> {
         a.source_title,
         a.label
     );
-    Ok(answer(&hash, &row))
+    Ok(Transfer {
+        queue_ref: poller::queue_ref(&row),
+        hash,
+        disposition,
+    })
 }
 
 fn pick_client() -> R<Option<DownloadClientRow>> {
@@ -1090,7 +1210,7 @@ pub fn grab_release(
         // The core holds its own claim for this very grab: only another source counts.
         recheck(&target, media, Some("core"))?;
     }
-    grab_and_record(a)
+    Ok(grab_and_record(a)?.to_wire())
 }
 
 /// Season and episode targets are judged on what pending grabs cover; anything else on any
@@ -1153,10 +1273,12 @@ pub fn search_auto(
     family: Option<Family>,
     language: Option<&str>,
     replace: bool,
-) -> R<Vec<Ranked>> {
-    if config::auto_acquisition_paused("Search").map_err(Error::Other)? || pick_client()?.is_none()
-    {
-        return Ok(vec![]);
+) -> R<(Vec<Ranked>, Summary)> {
+    if config::auto_acquisition_paused("Search").map_err(Error::Other)? {
+        return Ok((vec![], Summary::skipped("paused")));
+    }
+    if pick_client()?.is_none() {
+        return Ok((vec![], Summary::skipped("no_client")));
     }
     let (target, _) = load_target(media_id, group_id, item_id, family, language)?;
     if !replace && let Some(blocking) = pending(&target)? {
@@ -1164,11 +1286,19 @@ pub fn search_auto(
             "Search #{media_id} \"{}\": a grab is already pending (\"{blocking}\")",
             target.title
         );
-        return Ok(vec![]);
+        return Ok((vec![], Summary::skipped("pending_grab")));
     }
     let scored = search_scored(&target, Kind::Auto, None, None)?;
     let picks = pick(&scored, &target);
-    let total = scored.len();
+    let mut summary = Summary::of(&scored, &target, picks.len());
+    // `search_scored` answers nothing without asking an indexer in these two cases.
+    if scored.is_empty() {
+        if indexers::list_enabled()?.is_empty() {
+            summary.skipped = Some("no_indexer");
+        } else if is_special(&target) && special_title(&target).is_none() {
+            summary.skipped = Some("no_title");
+        }
+    }
     let kept = scored
         .into_iter()
         .enumerate()
@@ -1176,11 +1306,13 @@ pub fn search_auto(
         .map(|(_, r)| r)
         .collect::<Vec<_>>();
     info!(
-        "Search #{media_id} \"{}\" for the core → {} of {total} release(s) eligible",
+        "Search #{media_id} \"{}\" for the core → {} of {} release(s) eligible, {} answered",
         target.title,
+        summary.eligible,
+        summary.total,
         kept.len()
     );
-    Ok(kept)
+    Ok((kept, summary))
 }
 
 pub struct Match {

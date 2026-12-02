@@ -337,13 +337,38 @@ pub(crate) fn categories(s: &Settings) -> Vec<String> {
     all
 }
 
+/// What the client said of the torrent an add answered: a new one, one it already held, or neither
+/// for sure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Disposition {
+    Created,
+    Reused,
+    Unknown,
+}
+
+impl Disposition {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Created => "created",
+            Self::Reused => "reused",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Added {
+    pub hash: String,
+    pub disposition: Disposition,
+}
+
 /// Adds the release and answers its hash; a held hash is the release already (optionally refused).
 pub fn add(
     c: &DownloadClientRow,
     torrent_url: &str,
     media_type: &str,
     reject_if_present: bool,
-) -> R<String> {
+) -> R<Added> {
     let url = torrent_url.replace("&amp;", "&");
     let s = &c.settings;
     let category = category_for(s, media_type);

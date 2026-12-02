@@ -177,9 +177,18 @@ fn search_releases(r: &Request) -> R<Response> {
         Err(resp) => return resp,
     };
     // The core's sweep (no user): what this provider would grab, from the auto-search indexers.
+    // `summary` wraps it with what the search found; without it the answer stays a bare list.
     let releases = if matches!(r.principal, Principal::System) {
         let replace = matches!(r.query("replace"), Some("1" | "true"));
-        grab::search_auto(media, group, item, family, r.query("language"), replace)?
+        let (releases, summary) =
+            grab::search_auto(media, group, item, family, r.query("language"), replace)?;
+        if matches!(r.query("summary"), Some("1" | "true")) {
+            return ok(json!({
+                "releases": grab::wire(&releases)?,
+                "summary": summary.to_wire(),
+            }));
+        }
+        releases
     } else {
         grab::search_releases(
             media,
