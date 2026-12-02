@@ -600,6 +600,102 @@ fn pick_release() {
     }
 }
 
+/// The releases the core's sweep keeps from an answer: the first three with no rejection, `allowed`
+/// not false and not `blocklisted`.
+fn core_keeps(answer: &[grab::Ranked]) -> Vec<String> {
+    answer
+        .iter()
+        .map(|r| grab::to_wire(r, ""))
+        .filter(|r| {
+            r["rejections"].as_array().is_none_or(Vec::is_empty)
+                && r["allowed"] != false
+                && r["blocklisted"] != true
+        })
+        .take(3)
+        .map(|r| r["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn picked(sorted: &[grab::Ranked], t: &Target) -> Vec<String> {
+    let ids = grab::pick(sorted, t).into_iter();
+    ids.map(|i| sorted[i].scored.id.clone()).collect()
+}
+
+#[test]
+fn the_full_answer_leaves_the_core_the_releases_pick_takes() {
+    let mut season = target(Some(WantDecision::Missing));
+    season.kind = "series".into();
+    season.scope = vec![unit(Some(1), None)];
+    let mut book = target(Some(WantDecision::Missing));
+    book.kind = "book".into();
+    book.family = Family::Text;
+    for c in cases(&golden(), "pickRelease") {
+        let want = c["input"]["want"]["decision"].as_str().map(|d| match d {
+            "missing" => WantDecision::Missing,
+            "upgrade" => WantDecision::Upgrade,
+            _ => WantDecision::Skip,
+        });
+        let sorted: Vec<_> = c["input"]["sorted"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| ranked(r["id"].as_u64().unwrap(), r["rejections"].as_u64().unwrap()))
+            .collect();
+        for t in [target(want), season.clone(), book.clone()] {
+            let answer = grab::auto_answer(sorted.clone(), &t);
+            assert_eq!(core_keeps(&answer), picked(&sorted, &t), "{} {c}", t.kind);
+        }
+    }
+
+    // Single episodes and packs of the season, some rejected by the core's scoring.
+    let mut sorted: Vec<_> = (1..=8)
+        .map(|id| ranked(id, u64::from(id % 3 == 0)))
+        .collect();
+    for i in [2, 4, 6, 7] {
+        sorted[i].scored.whole_group = true;
+    }
+    let answer = grab::auto_answer(sorted.clone(), &season);
+    assert_eq!(answer.len(), 8);
+    assert_eq!(core_keeps(&answer), picked(&sorted, &season));
+    assert_eq!(core_keeps(&answer), ["5", "7", "8"]);
+    assert_eq!(answer[0].scored.rejections[0].code, "NOT_FULL_SEASON");
+    assert_eq!(
+        answer[5].scored.rejections.len(),
+        2,
+        "the core's code, then the plugin's"
+    );
+
+    // Formats of the other family, and of the wanted one that the ingest refuses.
+    let titles = [
+        "Book.m4b",
+        "Book.djvu",
+        "Book.epub",
+        "Book.pdf",
+        "Book.mp3",
+        "Book.mobi",
+    ];
+    let sorted: Vec<_> = titles
+        .iter()
+        .enumerate()
+        .map(|(i, title)| {
+            let mut r = ranked(i as u64, 0);
+            r.raw.title = (*title).into();
+            r
+        })
+        .collect();
+    let answer = grab::auto_answer(sorted.clone(), &book);
+    assert_eq!(core_keeps(&answer), picked(&sorted, &book));
+    assert_eq!(core_keeps(&answer), ["2", "3", "5"]);
+    let codes: Vec<_> = answer
+        .iter()
+        .map(|r| r.scored.rejections.first().map(|r| r.code.as_str()))
+        .collect();
+    assert_eq!(
+        codes[..2],
+        [Some("FORMAT_FAMILY_MISMATCH"), Some("FORMAT_NOT_SUPPORTED")]
+    );
+}
+
 #[test]
 fn movies_series_and_books_of_a_served_family_are_acquired() {
     use grab::{Media, family_of, family_str};

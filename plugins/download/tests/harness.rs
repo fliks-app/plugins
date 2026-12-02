@@ -1499,6 +1499,82 @@ async fn a_replacing_search_ignores_the_pending_grab() {
     h.finish().await;
 }
 
+/// The sweep's search answers every release it scored; a single episode for a season carries
+/// `NOT_FULL_SEASON` after the core's own codes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sweep_search_answers_every_scored_release() {
+    use fliks_plugin_sdk::harness::fliks_server::plugins::Principal;
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let qbit = fake_qbit();
+    add_qbit(&h, &qbit).await;
+    let titles = [
+        "Some.Show.S01.1080p.WEB",
+        "Some.Show.S01E01.1080p.WEB",
+        "Some.Show.S01.2160p.WEB",
+        "Some.Show.S01E02.1080p.WEB",
+    ];
+    let items: String = titles
+        .iter()
+        .map(|t| format!("<item><title>{t}</title><link>http://dl.test/{t}.torrent</link><size>1000</size></item>"))
+        .collect();
+    let feed =
+        format!(r#"<?xml version="1.0"?><rss><channel>{items}</channel></rss>"#).into_bytes();
+    let tracker = Stub::start(move |_, _, _| (200, vec![], feed.clone()));
+    route(&h, "sweep.test", "10.77.0.1", 80, &tracker);
+    let mut db = plugin_db(&h).await;
+    add_indexer(
+        &mut db,
+        "sweep",
+        json!({ "baseUrl": "http://sweep.test/api", "apiKey": "k" }),
+    )
+    .await;
+    h.restart().await;
+    let media = add_work(&h, "Some Show", "series", None).await;
+    let season: i32 = sqlx::query_scalar(
+        r#"INSERT INTO item_groups ("mediaId", "number", monitored) VALUES ($1, 1, true) RETURNING id"#,
+    )
+    .bind(media as i32)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(AssertSqlSafe(format!(
+        r#"INSERT INTO items ("mediaId", "editionId", "groupId", "number", monitored)
+             SELECT {media}, (SELECT id FROM editions WHERE "mediaId" = {media}), {season}, n, true
+             FROM generate_series(1, 2) n;
+           UPDATE quality_profiles SET items = '[{{"quality":{{"id":16}},"allowed":true}}]'"#
+    )))
+    .execute(&h.pool)
+    .await
+    .unwrap();
+    let mut search = request(
+        "GET",
+        &format!("/{media}/groups/{season}/releases"),
+        &[],
+        b"",
+    );
+    search.principal = Principal::System;
+    let answer = body(&h.http(search).await.unwrap());
+    let codes: Vec<(String, Vec<String>)> = answer
+        .as_array()
+        .unwrap_or_else(|| panic!("{answer:?}"))
+        .iter()
+        .map(|r| {
+            let codes = r["rejections"].as_array().unwrap().iter();
+            let codes = codes.map(|c| c["code"].as_str().unwrap().to_owned());
+            (r["title"].as_str().unwrap().to_owned(), codes.collect())
+        })
+        .collect();
+    let of = |title: &str| &codes.iter().find(|(t, _)| t == title).unwrap().1;
+    assert_eq!(codes.len(), titles.len(), "{codes:?}");
+    assert!(of(titles[0]).is_empty(), "{codes:?}");
+    assert_eq!(of(titles[1]), &["NOT_FULL_SEASON"], "{codes:?}");
+    assert_eq!(of(titles[2]), &["QUALITY_NOT_ALLOWED"], "{codes:?}");
+    assert_eq!(of(titles[3]), &["NOT_FULL_SEASON"], "{codes:?}");
+    h.finish().await;
+}
+
 /// qBittorrent that already holds a newer torrent of someone else, in a category Fliks does not
 /// manage, and files what it is sent under the category asked.
 fn qbit_with_a_foreign_torrent(foreign: &'static str) -> Stub {
