@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.1](https://github.com/fliks-app/plugins/compare/download-v3.3.0...download-v3.3.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **download:** answer the core's sweep every scored release ([#281](https://github.com/fliks-app/plugins/issues/281)) ([b87fe18](https://github.com/fliks-app/plugins/commit/b87fe18e61a2abf19b81db9fecbc38ada5ea57e8))
+
 ## [3.3.0](https://github.com/fliks-app/plugins/compare/download-v3.2.3...download-v3.3.0) (2026-12-02)
 
 
