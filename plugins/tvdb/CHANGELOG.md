@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/fliks-app/plugins/compare/tvdb-v1.3.0...tvdb-v1.4.0) (2026-12-02)
+
+
+### Features
+
+* **plugins:** offer image candidates from the metadata providers ([#233](https://github.com/fliks-app/plugins/issues/233)) ([64e5636](https://github.com/fliks-app/plugins/commit/64e5636c943be8fecb01fc8519481d01c80c97e4))
+
 ## [1.3.0](https://github.com/fliks-app/plugins/compare/tvdb-v1.2.1...tvdb-v1.3.0) (2026-11-30)
 
 
