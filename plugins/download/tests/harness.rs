@@ -3399,7 +3399,13 @@ async fn core_sweep(h: &Harness, media: i64) {
         let res = h.http(search).await.unwrap();
         assert_eq!(res.status, 200, "{}", String::from_utf8_lossy(&res.body));
         let found: Vec<Value> = serde_json::from_slice(&res.body).unwrap();
-        let Some(best) = found.first() else { continue };
+        // The core keeps the first release with no rejection, allowed and not blocklisted.
+        let kept = found.iter().find(|r| {
+            r["rejections"].as_array().is_none_or(|a| a.is_empty())
+                && r["allowed"] != false
+                && r["blocklisted"] != true
+        });
+        let Some(best) = kept else { continue };
         let body = json!({
             "downloadUrl": best["downloadUrl"], "sourceTitle": best["title"],
             "sourceId": best["sourceId"], "infoUrl": best["infoUrl"],
