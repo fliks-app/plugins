@@ -27,6 +27,7 @@ from the plugin catalogue in **Settings → Advanced → Plugins**.
 | [`plugins/simkl`](plugins/simkl/README.md) | `fliks.simkl`: two-way sync of watched state with Simkl | AGPL-3.0-or-later |
 | [`plugins/mdblist`](plugins/mdblist/README.md) | `fliks.mdblist`: two-way sync of watched state with MDBList | AGPL-3.0-or-later |
 | [`plugins/bookinfo`](plugins/bookinfo/README.md) | `fliks.bookinfo`: book works and the volumes of a series from a bookinfo server | AGPL-3.0-or-later |
+| [`plugins/podcasts`](plugins/podcasts/README.md) | `fliks.podcasts`: podcast feeds, episode downloads and OPML import and export | AGPL-3.0-or-later |
 
 [`crates/provider-common`](crates/provider-common) holds what several provider plugins share (language
 codes, the HTTP status mapping, the book and comic models and ISBN); it is a library, not a plugin. Each provider

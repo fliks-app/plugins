@@ -1514,6 +1514,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "fk-plugin-podcasts"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "direct-source",
+ "fliks-plugin-sdk",
+ "fliks-plugin-sdk-provider",
+ "provider-common",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "url",
+]
+
+[[package]]
 name = "fk-plugin-simkl"
 version = "0.1.0"
 dependencies = [

@@ -1,7 +1,7 @@
 //! The host calls of an add: the book's media, the library it goes to, the ingest of its files.
 use crate::Fail;
 use fliks_plugin_sdk::bindings::fliks::plugin::types::{
-    Family, HostError, IngestRequest, TransferMode,
+    Family, HostError, IngestRequest, IngestResult, TransferMode,
 };
 use fliks_plugin_sdk::{ExternalId, host};
 use std::path::Path;
@@ -55,9 +55,8 @@ pub struct Ingest {
     pub label: &'static str,
 }
 
-/// Hands `paths` (guest paths under `/data`) to the library and lets the host remove them.
-pub fn ingest(req: &Ingest, paths: Vec<String>) -> Result<(), Fail> {
-    let r = host::library_ingest(&IngestRequest {
+fn request(req: &Ingest, paths: Vec<String>) -> IngestRequest {
+    IngestRequest {
         media_id: req.media,
         family: req.family,
         language: req.language.clone(),
@@ -65,8 +64,24 @@ pub fn ingest(req: &Ingest, paths: Vec<String>) -> Result<(), Fail> {
         transfer: TransferMode::Move,
         fallback_quality: None,
         source_label: req.label.to_owned(),
-    })
-    .map_err(classify)?;
+    }
+}
+
+/// Hands `paths` (guest paths under `/data`) to the library and lets the host remove them.
+pub fn ingest(req: &Ingest, paths: Vec<String>) -> Result<(), Fail> {
+    done(req, host::library_ingest(&request(req, paths)))
+}
+
+/// Like `ingest`, for the files of the episode `item` of a podcast.
+pub fn ingest_episode(req: &Ingest, item: u32, paths: Vec<String>) -> Result<(), Fail> {
+    done(
+        req,
+        host::library_ingest_episode(&request(req, paths), item),
+    )
+}
+
+fn done(req: &Ingest, r: Result<IngestResult, HostError>) -> Result<(), Fail> {
+    let r = r.map_err(classify)?;
     fliks_plugin_sdk::info!(
         "{}: {} file(s) imported, {} already present",
         req.label,

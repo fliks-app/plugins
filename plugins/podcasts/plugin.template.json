@@ -1,0 +1,185 @@
+{
+  "id": "fliks.podcasts",
+  "pluginApi": 3,
+  "name": "Podcasts",
+  "fliks": ">=7.4.0 <8.0.0",
+  "author": "Fliks",
+  "description": "Search podcasts, follow their feeds and download episodes into the library.",
+  "license": "AGPL-3.0-or-later",
+  "logo": "logo.svg",
+  "kind": "process",
+  "runtime": "wasm",
+  "memoryMb": 512,
+  "database": {
+    "schema": false,
+    "coreRefs": []
+  },
+  "scopes": [
+    "media:read",
+    "media:create",
+    "acquisition:candidates",
+    "ingest:write",
+    "events:emit"
+  ],
+  "ingestRoots": [],
+  "permissions": [
+    "podcasts"
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/:id/releases",
+      "policy": "read:plugin:fliks.podcasts:podcasts",
+      "objectGuard": "mediaAccessible:id"
+    },
+    {
+      "method": "POST",
+      "path": "/:id/grab",
+      "policy": "grab:plugin:fliks.podcasts:podcasts",
+      "objectGuard": "mediaAccessible:id"
+    },
+    {
+      "method": "GET",
+      "path": "/:id/items/:itemId/releases",
+      "policy": "read:plugin:fliks.podcasts:podcasts",
+      "objectGuard": "mediaAccessible:id"
+    },
+    {
+      "method": "POST",
+      "path": "/:id/items/:itemId/grab",
+      "policy": "grab:plugin:fliks.podcasts:podcasts",
+      "objectGuard": "mediaAccessible:id"
+    },
+    {
+      "method": "GET",
+      "path": "/opml",
+      "policy": "read:plugin:fliks.podcasts:podcasts"
+    },
+    {
+      "method": "POST",
+      "path": "/opml",
+      "policy": "create:plugin:fliks.podcasts:podcasts"
+    }
+  ],
+  "provider": {
+    "namespaces": [
+      {
+        "name": "fliks.podcasts:feed",
+        "label": "Podcast feed",
+        "idPattern": "^https?://[^\\s]{4,2000}$"
+      }
+    ],
+    "kinds": {
+      "podcast": [
+        "search",
+        "work",
+        "children"
+      ]
+    },
+    "limits": {
+      "ratePerSec": 2,
+      "burst": 4
+    },
+    "requestTimeoutMs": 30000,
+    "snapshotTtlSecs": {
+      "work": 21600,
+      "children": 0
+    }
+  },
+  "ui": {
+    "contributions": [
+      {
+        "id": "fliks-podcasts.settings.general",
+        "slot": "settings.page",
+        "weight": 420,
+        "labelKey": "podcasts.settings.title",
+        "icon": "podcast",
+        "action": {
+          "kind": "route",
+          "path": "/admin/settings/plugins/fliks.podcasts/settings"
+        }
+      }
+    ],
+    "configPages": [
+      {
+        "id": "settings",
+        "kind": "form",
+        "labelKey": "podcasts.settings.title",
+        "subtitleKey": "podcasts.settings.subtitle",
+        "icon": "podcast",
+        "fields": [
+          {
+            "key": "libraryId",
+            "type": "number",
+            "labelKey": "podcasts.settings.library_id",
+            "hint": "podcasts.settings.library_id_hint",
+            "min": 1
+          }
+        ],
+        "actions": [
+          {
+            "id": "import",
+            "labelKey": "podcasts.opml.import",
+            "kind": "upload",
+            "route": "/opml",
+            "method": "POST",
+            "accept": ".opml,.xml",
+            "maxBytes": 102400,
+            "successKey": "podcasts.opml.imported"
+          },
+          {
+            "id": "export",
+            "labelKey": "podcasts.opml.export",
+            "kind": "download",
+            "route": "/opml"
+          }
+        ]
+      }
+    ],
+    "releasePicker": {
+      "podcast": {
+        "work": {
+          "search": "/:id/releases",
+          "grab": "/:id/grab"
+        },
+        "item": {
+          "search": "/:id/items/:itemId/releases",
+          "grab": "/:id/items/:itemId/grab"
+        }
+      }
+    }
+  },
+  "i18n": {
+    "en": {
+      "podcasts.settings.title": "Podcasts",
+      "podcasts.settings.subtitle": "Where the shows imported from an OPML file are stored.",
+      "podcasts.settings.library_id": "Library id",
+      "podcasts.settings.library_id_hint": "Only needed when several libraries accept podcasts.",
+      "podcasts.opml.import": "Import OPML",
+      "podcasts.opml.export": "Export OPML",
+      "podcasts.opml.imported": "The shows of the file were added."
+    },
+    "fr": {
+      "podcasts.description": "Recherchez des podcasts, suivez leurs flux et téléchargez les épisodes dans la bibliothèque.",
+      "podcasts.settings.title": "Podcasts",
+      "podcasts.settings.subtitle": "Où sont rangées les émissions importées depuis un fichier OPML.",
+      "podcasts.settings.library_id": "Identifiant de la bibliothèque",
+      "podcasts.settings.library_id_hint": "Utile seulement quand plusieurs bibliothèques acceptent les podcasts.",
+      "podcasts.opml.import": "Importer un OPML",
+      "podcasts.opml.export": "Exporter en OPML",
+      "podcasts.opml.imported": "Les émissions du fichier ont été ajoutées."
+    },
+    "de": {
+      "podcasts.description": "Sucht Podcasts, folgt ihren Feeds und lädt Folgen in die Bibliothek."
+    },
+    "es": {
+      "podcasts.description": "Busca podcasts, sigue sus feeds y descarga los episodios en la biblioteca."
+    },
+    "it": {
+      "podcasts.description": "Cerca podcast, segue i loro feed e scarica gli episodi nella libreria."
+    },
+    "pt": {
+      "podcasts.description": "Pesquisa podcasts, segue os seus feeds e descarrega os episódios para a biblioteca."
+    }
+  }
+}

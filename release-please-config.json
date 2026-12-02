@@ -245,6 +245,17 @@
           "jsonpath": "$.package[?(@.name.value=='fk-plugin-bookinfo')].version"
         }
       ]
+    },
+    "plugins/podcasts": {
+      "release-type": "rust",
+      "component": "podcasts",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='fk-plugin-podcasts')].version"
+        }
+      ]
     }
   }
 }
