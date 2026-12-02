@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/fliks-app/plugins/compare/fanarttv-v1.0.1...fanarttv-v1.1.0) (2026-12-02)
+
+
+### Features
+
+* **plugins:** offer image candidates from the metadata providers ([#233](https://github.com/fliks-app/plugins/issues/233)) ([64e5636](https://github.com/fliks-app/plugins/commit/64e5636c943be8fecb01fc8519481d01c80c97e4))
+
 ## [1.0.1](https://github.com/fliks-app/plugins/compare/fanarttv-v1.0.0...fanarttv-v1.0.1) (2026-11-22)
 
 
