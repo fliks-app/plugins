@@ -525,6 +525,7 @@ pub fn map_movie_details(d: &Value, lang: &Resolved) -> Value {
     o.insert("imdbId".into(), imdb);
     o.insert("title".into(), nn(d, "title"));
     o.insert("originalTitle".into(), nn(d, "original_title"));
+    insert_english_title(&mut o, d, "title");
     o.insert("year".into(), year_of(d, "release_date"));
     o.insert("runtime".into(), nn(d, "runtime"));
     o.insert("releaseDate".into(), nn(d, "release_date"));
@@ -587,6 +588,7 @@ pub fn map_tv_details(d: &Value, lang: &Resolved) -> Value {
     o.insert("imdbId".into(), nn(ext, "imdb_id"));
     o.insert("title".into(), nn(d, "name"));
     o.insert("originalTitle".into(), nn(d, "original_name"));
+    insert_english_title(&mut o, d, "name");
     o.insert("year".into(), year_of(d, "first_air_date"));
     o.insert(
         "runtime".into(),
@@ -737,6 +739,24 @@ pub fn alternative_titles(raw: &[Value], d: &Value, primary: &str, original: &st
         .iter()
         .filter_map(|t| text(get(t, "data"), primary));
     titles::alternative_titles(&known, aliases.chain(translated))
+}
+
+/// The English translation's `key` (US first), omitted when there is none.
+fn insert_english_title(o: &mut Map<String, Value>, d: &Value, key: &str) {
+    let english = arr(get(d, "translations"), "translations")
+        .iter()
+        .filter(|t| get(t, "iso_639_1") == "en");
+    let name = |t: &Value| {
+        let s = text(get(t, "data"), key)?.trim();
+        (!s.is_empty()).then(|| s.to_owned())
+    };
+    let us = english.clone().find(|t| get(t, "iso_3166_1") == "US");
+    if let Some(n) = us
+        .and_then(name)
+        .or_else(|| english.into_iter().find_map(name))
+    {
+        o.insert("englishTitle".into(), n.into());
+    }
 }
 
 /// Per country, the first non-empty certification among its release dates.
