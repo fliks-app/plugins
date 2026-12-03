@@ -253,6 +253,7 @@ fn movie_details_follow_the_server_mapping() {
         d["alternativeTitles"],
         json!(["Sample", "Sample 1", "Film Exemple"])
     );
+    assert_eq!(d["englishTitle"], "Sample Film");
     assert_eq!(d["tmdbCollectionId"], 2344);
     assert_eq!(d["tmdbCollectionName"], "Sample Collection");
     assert_eq!(
@@ -296,6 +297,7 @@ fn series_details_follow_the_server_mapping() {
     ));
     assert_eq!(d["mediaType"], "series");
     assert_eq!(d["title"], "Sample Show");
+    assert_eq!(d["englishTitle"], "Sample Show");
     assert_eq!(d["year"], 2008);
     assert_eq!(d["tvdbId"], 1000);
     assert_eq!(d["imdbId"], "tt0000001");

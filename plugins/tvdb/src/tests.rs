@@ -548,3 +548,13 @@ fn the_template_declares_the_key_and_what_the_code_serves() {
     );
     assert_eq!(field["secret"], true);
 }
+
+#[test]
+fn english_title_is_the_trimmed_eng_name_translation() {
+    let m = json!({"name": "Orig", "translations": {"nameTranslations": [
+        {"language": "fra", "name": "Fr"}, {"language": "eng", "name": " En "}]}});
+    assert_eq!(map_details(&m, true, "fra")["englishTitle"], "En");
+    let m = json!({"name": "Orig", "translations": {"nameTranslations": [
+        {"language": "eng", "name": " "}]}});
+    assert!(map_details(&m, true, "fra").get("englishTitle").is_none());
+}

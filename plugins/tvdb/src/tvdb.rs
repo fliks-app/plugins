@@ -610,6 +610,13 @@ pub fn map_details(m: &Value, tv: bool, code: &str) -> Value {
         localized_name.map_or_else(|| nn(m, "name"), Value::from),
     );
     o.insert("originalTitle".into(), nn(m, "name"));
+    if let Some(en) = pick_translation(get(m, "translations"), "eng")
+        .and_then(|l| l.0)
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty())
+    {
+        o.insert("englishTitle".into(), en.into());
+    }
     o.insert(
         "overview".into(),
         loc.as_ref()
