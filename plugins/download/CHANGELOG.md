@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.1](https://github.com/fliks-app/plugins/compare/download-v3.4.0...download-v3.4.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **download:** search the episode, not the season, in t=search mode ([#289](https://github.com/fliks-app/plugins/issues/289)) ([2dad613](https://github.com/fliks-app/plugins/commit/2dad613cfcf1d45d15100071eae4004274693b2e))
+
 ## [3.4.0](https://github.com/fliks-app/plugins/compare/download-v3.3.1...download-v3.4.0) (2026-12-02)
 
 
