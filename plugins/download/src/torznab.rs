@@ -739,6 +739,15 @@ fn season_tag(title: &str, season: u32) -> String {
     format!("{title} S{season:02}")
 }
 
+// A special is never published as S00E03; the caller put its title in `title`.
+fn episode_query(title: &str, season: u32, episode: u32) -> String {
+    if season == 0 {
+        title.to_owned()
+    } else {
+        format!("{title} S{season:02}E{episode:02}")
+    }
+}
+
 pub async fn search_season_pack(
     ix: &mut IndexerRow,
     kind: Kind,
@@ -812,13 +821,11 @@ pub async fn search_series(
     if !ensure_caps(ix, round).await? {
         return Ok(vec![]);
     }
-    // A special is never published as S00E03; the caller put its title in `title`.
-    let special = season == 0;
-    let tv = ix.caps_tv_search && !ix.caps_search_fallback && !special;
-    let q = if tv || special {
+    let tv = ix.caps_tv_search && !ix.caps_search_fallback && season != 0;
+    let q = if tv {
         title.to_owned()
     } else {
-        season_tag(title, season)
+        episode_query(title, season, episode)
     };
     let url = format!(
         "{base}?{}",
@@ -842,7 +849,7 @@ pub async fn search_series(
                 "[{}] tvsearch failed ({err}), falling back to t=search",
                 ix.name
             );
-            let fq = season_tag(title, season);
+            let fq = episode_query(title, season, episode);
             let fb = format!(
                 "{base}?{}",
                 build_query(&Query {
@@ -1078,6 +1085,12 @@ mod book_tests {
     const CAPS: &str = r#"<caps><searching><book-search available="yes" supportedParams="q,author,title"/></searching>
       <categories><category id="3000" name="Audio"><subcat id="3030" name="Audio/Audiobook"/></category>
       <category id="7000" name="Books"><subcat id="7020" name="Books/EBook"/><subcat id="7020" name="dup"/></category></categories></caps>"#;
+
+    #[test]
+    fn an_episode_is_searched_by_its_tag_except_a_special() {
+        assert_eq!(episode_query("Show", 3, 8), "Show S03E08");
+        assert_eq!(episode_query("Special", 0, 3), "Special");
+    }
 
     #[test]
     fn caps_carry_the_book_search_and_the_tree() {
