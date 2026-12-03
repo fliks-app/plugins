@@ -746,7 +746,10 @@ fn insert_english_title(o: &mut Map<String, Value>, d: &Value, key: &str) {
     let english = arr(get(d, "translations"), "translations")
         .iter()
         .filter(|t| get(t, "iso_639_1") == "en");
-    let name = |t: &Value| text(get(t, "data"), key).map(|s| s.trim().to_owned());
+    let name = |t: &Value| {
+        let s = text(get(t, "data"), key)?.trim();
+        (!s.is_empty()).then(|| s.to_owned())
+    };
     let us = english.clone().find(|t| get(t, "iso_3166_1") == "US");
     if let Some(n) = us
         .and_then(name)
