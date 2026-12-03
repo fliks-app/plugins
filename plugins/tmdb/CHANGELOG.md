@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/fliks-app/plugins/compare/tmdb-v1.6.0...tmdb-v1.7.0) (2026-12-03)
+
+
+### Features
+
+* **tmdb:** expose the English title ([#290](https://github.com/fliks-app/plugins/issues/290)) ([a6dd2cf](https://github.com/fliks-app/plugins/commit/a6dd2cf2110e40e70e09552add51b379cec55244))
+
 ## [1.6.0](https://github.com/fliks-app/plugins/compare/tmdb-v1.5.0...tmdb-v1.6.0) (2026-12-02)
 
 
