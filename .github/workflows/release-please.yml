@@ -67,3 +67,19 @@ jobs:
           archive=$(ls dist/*.fkplugin)
           case "$archive" in dist/*-"$version".fkplugin) ;; *) echo "::error::$archive does not match $tag"; exit 1 ;; esac
           gh release upload "$tag" "$archive" --repo "$GITHUB_REPOSITORY" --clobber
+
+  # Once every archive is on its release, the catalog opens or updates its publishing PR.
+  notify-catalog:
+    needs: [release-please, package]
+    if: needs.package.result == 'success' && needs.release-please.outputs.paths != '' && needs.release-please.outputs.paths != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tell the plugin catalog
+        env:
+          GH_TOKEN: ${{ secrets.CATALOG_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "CATALOG_DISPATCH_TOKEN is not set, skipping"
+            exit 0
+          fi
+          gh api repos/fliks-app/fliks-plugin-catalog/dispatches -f event_type=plugin-released
