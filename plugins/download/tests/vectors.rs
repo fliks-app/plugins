@@ -1171,10 +1171,10 @@ fn a_special_is_searched_by_every_unit_the_core_sends() {
     use grab::Piece::Episode;
     let t = special(
         &[
-            (Some(0), Some(3.0), Some("Christmas")),
             (Some(0), Some(3.0), None),
-            (Some(5), Some(9.0), None),
             (Some(0), Some(3.0), Some("Holiday Moors")),
+            (Some(5), Some(9.0), None),
+            (Some(0), Some(3.0), Some("Christmas")),
             (Some(0), Some(3.0), Some("S05 Special")),
         ],
         Some("Vacances"),
@@ -1182,8 +1182,8 @@ fn a_special_is_searched_by_every_unit_the_core_sends() {
     assert_eq!(
         texts(&t, None),
         [
-            (Episode(0, 3), "Star Gardens Holiday Moors".into()),
             (Episode(0, 3), "Star Gardens Vacances".into()),
+            (Episode(0, 3), "Star Gardens Holiday Moors".into()),
             (Episode(5, 9), "Star Gardens".into()),
             (Episode(0, 3), "Star Gardens Christmas".into()),
             (Episode(0, 3), "Star Gardens S05 Special".into()),

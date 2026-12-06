@@ -150,44 +150,29 @@ pub fn numbers(t: &Target) -> (Option<u32>, Option<u32>) {
     )
 }
 
-/// A generic label release groups tack on: tried after the precise queries.
-fn generic_label(l: &str) -> bool {
-    let l = l.to_lowercase();
-    l == "christmas" || l.ends_with(" special")
-}
-
-/// A special's queries, most precise first: labelled text, stored title, scene number, generic label.
+/// A special's queries in the host's order (title, English title, scene number, season or Christmas
+/// word): a label is searched after the series title, a scene number with the series title alone.
 fn special_asks(t: &Target) -> Vec<(Piece, String)> {
     let st = &t.search_title;
-    let mut ranked: Vec<(u8, Piece, String)> = vec![];
+    let mut out: Vec<(Piece, String)> = vec![];
     for u in &t.search_units {
-        let (Some(s), n) = (u.group, u.number.map(|n| n as u32)) else {
+        let (Some(s), Some(n)) = (u.group, u.number.map(|n| n as u32)) else {
             continue;
         };
         let label = u.label.as_deref().map(str::trim).filter(|l| !l.is_empty());
-        match (s, n, label) {
-            (0, Some(n), Some(l)) => ranked.push((
-                if generic_label(l) { 3 } else { 0 },
-                Piece::Episode(0, n),
-                format!("{st} {l}"),
-            )),
-            (0, Some(n), None) => {
-                if let Some(title) = special_title(t) {
-                    ranked.push((1, Piece::Episode(0, n), format!("{st} {title}")));
-                }
-            }
-            (s, Some(e), _) if s > 0 => ranked.push((2, Piece::Episode(s, e), st.clone())),
-            _ => {}
-        }
-    }
-    ranked.sort_by_key(|(rank, ..)| *rank);
-    let mut out: Vec<(Piece, String)> = vec![];
-    for (_, piece, q) in ranked {
+        let ask = match (s, label) {
+            (0, Some(l)) => (Piece::Episode(0, n), format!("{st} {l}")),
+            (0, None) => match special_title(t) {
+                Some(title) => (Piece::Episode(0, n), format!("{st} {title}")),
+                None => continue,
+            },
+            (s, _) => (Piece::Episode(s, n), st.clone()),
+        };
         if !out
             .iter()
-            .any(|(p, o)| *p == piece && o.eq_ignore_ascii_case(&q))
+            .any(|(p, q)| *p == ask.0 && q.eq_ignore_ascii_case(&ask.1))
         {
-            out.push((piece, q));
+            out.push(ask);
         }
     }
     out
