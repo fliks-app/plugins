@@ -10,10 +10,22 @@ pub fn nn(v: &Value, k: &str) -> Value {
     get(v, k).clone()
 }
 
-/// `v.k` as an image URL: TVDB answers a "missing artwork" placeholder for a work that has none.
+/// A TVDB image path as an absolute URL: translated endpoints answer a path, and a "missing artwork"
+/// placeholder or an empty string means no image.
+pub fn image_url(s: &str) -> Option<String> {
+    if s.is_empty() || s.contains("/images/missing/") {
+        return None;
+    }
+    Some(match s.starts_with('/') {
+        true => format!("https://artworks.thetvdb.com{s}"),
+        false => s.to_owned(),
+    })
+}
+
+/// `v.k` as an image URL, null when absent or a placeholder.
 pub fn image(v: &Value, k: &str) -> Value {
     match get(v, k) {
-        Value::String(s) if s.is_empty() || s.contains("/images/missing/") => Value::Null,
+        Value::String(s) => image_url(s).map_or(Value::Null, Value::String),
         x => x.clone(),
     }
 }

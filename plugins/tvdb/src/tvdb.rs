@@ -1,6 +1,7 @@
 //! TheTVDB v4 requests and response mapping, over an `Http` that answers parsed JSON.
 use crate::map::{
-    arr, get, id_pair, image, js_parse_int, nn, or, pluck, put, score, str_lower_or, text, year_of,
+    arr, get, id_pair, image, image_url, js_parse_int, nn, or, pluck, put, score, str_lower_or,
+    text, year_of,
 };
 use fliks_plugin_sdk_provider::ProviderError;
 use provider_common::certification::certifications;
@@ -324,7 +325,7 @@ impl<H: Http> Tvdb<H> {
             "birthday": s("birth"),
             "deathday": s("death"),
             "placeOfBirth": s("birthPlace"),
-            "avatarUrl": s("image"),
+            "avatarUrl": image(&person, "image"),
             "knownForDepartment": infer_department(arr(&person, "characters")),
         }))
     }
@@ -500,9 +501,7 @@ fn pick_artwork(artworks: &Value, kind: i64, code: &str) -> Option<String> {
         yl.cmp(&xl)
             .then(score(y, "score").total_cmp(&score(x, "score")))
     });
-    a.first()
-        .and_then(|a| get(a, "image").as_str())
-        .map(str::to_owned)
+    a.first().and_then(|a| text(a, "image")).and_then(image_url)
 }
 
 fn pick_artworks(artworks: &Value, kind: i64, n: usize, skip: Option<&str>) -> Vec<Value> {
@@ -511,7 +510,7 @@ fn pick_artworks(artworks: &Value, kind: i64, n: usize, skip: Option<&str>) -> V
         .filter(|a| get(a, "type") == kind && text(a, "image").is_some_and(|i| Some(i) != skip))
         .collect();
     a.sort_by(|x, y| score(y, "score").total_cmp(&score(x, "score")));
-    a.into_iter().take(n).map(|a| nn(a, "image")).collect()
+    a.into_iter().take(n).map(|a| image(a, "image")).collect()
 }
 
 fn arr_of(v: &Value) -> &[Value] {
