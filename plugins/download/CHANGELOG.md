@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.2](https://github.com/fliks-app/plugins/compare/download-v3.4.1...download-v3.4.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* **download:** search a special with every query the core sends ([#296](https://github.com/fliks-app/plugins/issues/296)) ([11b772e](https://github.com/fliks-app/plugins/commit/11b772e6daace42fed9ca0210ec2fa833389a868))
+
 ## [3.4.1](https://github.com/fliks-app/plugins/compare/download-v3.4.0...download-v3.4.1) (2026-12-03)
 
 
