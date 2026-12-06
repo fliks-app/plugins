@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/fliks-app/plugins/compare/tvdb-v1.5.0...tvdb-v1.6.0) (2026-12-06)
+
+
+### Features
+
+* **tvdb:** return the english title of each episode ([#295](https://github.com/fliks-app/plugins/issues/295)) ([4a1ed49](https://github.com/fliks-app/plugins/commit/4a1ed4996dc7d97b4a02bdaba2a4dca0dfa8ec78))
+
 ## [1.5.0](https://github.com/fliks-app/plugins/compare/tvdb-v1.4.0...tvdb-v1.5.0) (2026-12-03)
 
 
