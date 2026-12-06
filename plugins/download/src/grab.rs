@@ -150,9 +150,46 @@ pub fn numbers(t: &Target) -> (Option<u32>, Option<u32>) {
     )
 }
 
-/// One indexer query: the numbers release names use, from `search-units`; none is the whole work.
-fn asks(t: &Target) -> Vec<Piece> {
-    let asks: Vec<Piece> = t
+/// A special's queries in the host's order (title, English title, scene number, season or Christmas
+/// word): a label is searched after the series title, a scene number with the series title alone.
+fn special_asks(t: &Target) -> Vec<(Piece, String)> {
+    let st = &t.search_title;
+    let mut out: Vec<(Piece, String)> = vec![];
+    for u in &t.search_units {
+        let (Some(s), Some(n)) = (u.group, u.number.map(|n| n as u32)) else {
+            continue;
+        };
+        let label = u.label.as_deref().map(str::trim).filter(|l| !l.is_empty());
+        let ask = match (s, label) {
+            (0, Some(l)) => (Piece::Episode(0, n), format!("{st} {l}")),
+            (0, None) => match special_title(t) {
+                Some(title) => (Piece::Episode(0, n), format!("{st} {title}")),
+                None => continue,
+            },
+            (s, _) => (Piece::Episode(s, n), st.clone()),
+        };
+        if !out
+            .iter()
+            .any(|(p, q)| *p == ask.0 && q.eq_ignore_ascii_case(&ask.1))
+        {
+            out.push(ask);
+        }
+    }
+    out
+}
+
+/// Every indexer query as (numbers release names use, text); none is the whole work. A special
+/// carries one text per `search-units` entry; a custom query stands alone.
+pub fn asks(t: &Target, custom: Option<&str>) -> Vec<(Piece, String)> {
+    let custom = custom.map(str::trim).filter(|c| !c.is_empty());
+    if is_special(t) && custom.is_none() && !t.search_units.is_empty() {
+        let out = special_asks(t);
+        if !out.is_empty() || special_title(t).is_none() {
+            return out;
+        }
+    }
+    let query = search_query(t, custom);
+    let asks: Vec<(Piece, String)> = t
         .search_units
         .iter()
         .filter_map(|u| match (u.group, u.number) {
@@ -160,9 +197,10 @@ fn asks(t: &Target) -> Vec<Piece> {
             (Some(s), None) => Some(Piece::Season(s)),
             _ => None,
         })
+        .map(|p| (p, query.clone()))
         .collect();
     if asks.is_empty() {
-        vec![Piece::Work]
+        vec![(Piece::Work, query)]
     } else {
         asks
     }
@@ -172,13 +210,12 @@ fn asks(t: &Target) -> Vec<Piece> {
 async fn search_asks(
     ix: &mut IndexerRow,
     kind: Kind,
-    query: &str,
-    asks: &[Piece],
+    asks: &[(Piece, String)],
     ids: &Ids<'_>,
     round: Round,
 ) -> Result<Vec<Release>, throttle::Lapsed> {
     let mut out: Vec<Release> = vec![];
-    for ask in asks {
+    for (ask, query) in asks {
         let found = match *ask {
             Piece::Episode(s, e) => torznab::search_series(ix, kind, query, s, e, ids, round).await,
             Piece::Season(s) => torznab::search_season_pack(ix, kind, query, s, ids, round).await,
@@ -654,13 +691,13 @@ pub fn search_scored(
     let albums = &album_queries(target, custom);
     let author = author_of(target).filter(|_| custom.is_none_or(|c| c.trim().is_empty()));
 
-    if is_special(target) && special_title(target).is_none() {
+    if is_special(target) && asks(target, custom).is_empty() {
         let what = match piece(target) {
             Piece::Episode(_, e) => format!("S00E{}", pad2(e)),
             _ => "S00 pack".to_owned(),
         };
         info!(
-            "Search skipped for \"{}\" {what}: no episode title to search a special by",
+            "Search skipped for \"{}\" {what}: nothing to search a special by",
             target.title
         );
         return Ok(vec![]);
@@ -700,7 +737,7 @@ pub fn search_scored(
     let mut raw: Vec<Release> = vec![];
     let mut saved = HashSet::new();
     let (query, ids) = (&query, &ids);
-    let asks = asks(target);
+    let asks = asks(target, custom);
     let asks = &asks;
     rt::block_on(async {
         let mut pending: FuturesUnordered<_> = ready
@@ -713,7 +750,7 @@ pub fn search_scored(
                 } else if album {
                     torznab::search_album(ix, kind, albums, round).await
                 } else {
-                    search_asks(ix, kind, query, asks, ids, round).await
+                    search_asks(ix, kind, asks, ids, round).await
                 };
                 (ix, out)
             })
@@ -857,7 +894,11 @@ pub fn search_releases(
     info!(
         "Search #{media_id} \"{}\"{satisfied} q=\"{}\" → {} result(s)",
         target.title,
-        search_query(&target, custom),
+        asks(&target, custom)
+            .into_iter()
+            .map(|(_, q)| q)
+            .collect::<Vec<_>>()
+            .join("\" | q=\""),
         scored.len()
     );
     Ok(scored)

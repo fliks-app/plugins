@@ -1141,3 +1141,105 @@ fn a_refused_ask_page_is_retried_one_by_one() {
             .is_ok()
     );
 }
+
+fn special(units: &[(Option<u32>, Option<f64>, Option<&str>)], title: Option<&str>) -> Target {
+    let mut t = target(Some(WantDecision::Missing));
+    t.kind = "series".into();
+    t.search_title = "Star Gardens".into();
+    let mut u = unit(Some(0), Some(3.0));
+    u.title = title.map(str::to_owned);
+    t.scope = vec![u];
+    t.search_units = units
+        .iter()
+        .map(|(group, number, label)| UnitRef {
+            group: *group,
+            number: *number,
+            end_number: None,
+            label: label.map(str::to_owned),
+            absolute: None,
+        })
+        .collect();
+    t
+}
+
+fn texts(t: &Target, custom: Option<&str>) -> Vec<(grab::Piece, String)> {
+    grab::asks(t, custom)
+}
+
+#[test]
+fn a_special_is_searched_by_every_unit_the_core_sends() {
+    use grab::Piece::Episode;
+    let t = special(
+        &[
+            (Some(0), Some(3.0), None),
+            (Some(0), Some(3.0), Some("Holiday Moors")),
+            (Some(5), Some(9.0), None),
+            (Some(0), Some(3.0), Some("Christmas")),
+            (Some(0), Some(3.0), Some("S05 Special")),
+        ],
+        Some("Vacances"),
+    );
+    assert_eq!(
+        texts(&t, None),
+        [
+            (Episode(0, 3), "Star Gardens Vacances".into()),
+            (Episode(0, 3), "Star Gardens Holiday Moors".into()),
+            (Episode(5, 9), "Star Gardens".into()),
+            (Episode(0, 3), "Star Gardens Christmas".into()),
+            (Episode(0, 3), "Star Gardens S05 Special".into()),
+        ]
+    );
+}
+
+#[test]
+fn a_special_drops_a_repeated_query_ignoring_case() {
+    let t = special(
+        &[
+            (Some(0), Some(3.0), Some("holiday moors")),
+            (Some(0), Some(3.0), None),
+        ],
+        Some("Holiday Moors"),
+    );
+    assert_eq!(texts(&t, None).len(), 1);
+}
+
+#[test]
+fn a_special_without_a_title_keeps_its_labels_and_scene_number() {
+    let t = special(&[(Some(0), Some(3.0), None)], None);
+    assert!(texts(&t, None).is_empty());
+    let t = special(
+        &[(Some(0), Some(3.0), None), (Some(2), Some(1.0), None)],
+        None,
+    );
+    assert_eq!(texts(&t, None).len(), 1);
+    let t = special(&[(Some(0), Some(3.0), Some("Christmas"))], None);
+    assert_eq!(texts(&t, None).len(), 1);
+}
+
+#[test]
+fn a_custom_query_stands_alone_for_a_special() {
+    let t = special(
+        &[
+            (Some(0), Some(3.0), Some("Christmas")),
+            (Some(0), Some(3.0), None),
+        ],
+        Some("Vacances"),
+    );
+    assert_eq!(
+        texts(&t, Some(" my words ")),
+        [
+            (grab::Piece::Episode(0, 3), "my words".into()),
+            (grab::Piece::Episode(0, 3), "my words".into())
+        ]
+    );
+}
+
+#[test]
+fn a_normal_episode_is_asked_with_the_series_title() {
+    let mut t = special(&[(Some(2), Some(4.0), None)], Some("Ignored"));
+    t.scope = vec![unit(Some(2), Some(4.0))];
+    assert_eq!(
+        texts(&t, None),
+        [(grab::Piece::Episode(2, 4), "Star Gardens".into())]
+    );
+}
