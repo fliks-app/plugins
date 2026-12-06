@@ -1243,3 +1243,54 @@ fn a_normal_episode_is_asked_with_the_series_title() {
         [(grab::Piece::Episode(2, 4), "Star Gardens".into())]
     );
 }
+
+fn show_with_absolutes(units: &[(f64, Option<f64>)]) -> Target {
+    let mut t = special(&[], None);
+    t.scope = vec![unit(Some(1), Some(1.0))];
+    t.search_title = "Show".into();
+    t.search_units = units
+        .iter()
+        .map(|(number, absolute)| UnitRef {
+            group: Some(1),
+            number: Some(*number),
+            end_number: None,
+            label: None,
+            absolute: *absolute,
+        })
+        .collect();
+    t
+}
+
+#[test]
+fn an_absolute_number_adds_a_text_ask_for_the_same_episode() {
+    use grab::Piece::{Absolute, Episode};
+    let t = show_with_absolutes(&[(1.0, Some(49.0))]);
+    assert_eq!(
+        texts(&t, None),
+        [
+            (Episode(1, 1), "Show".into()),
+            (Absolute(1, 1), "Show 49".into())
+        ]
+    );
+    let t = show_with_absolutes(&[(1.0, Some(5.0)), (2.0, Some(123.0))]);
+    assert_eq!(texts(&t, None)[2].1, "Show 05");
+    assert_eq!(texts(&t, None)[3].1, "Show 123");
+}
+
+#[test]
+fn a_unit_without_an_absolute_adds_no_text_ask() {
+    let t = show_with_absolutes(&[(1.0, None)]);
+    assert_eq!(texts(&t, None).len(), 1);
+}
+
+#[test]
+fn a_repeated_absolute_is_asked_once() {
+    let t = show_with_absolutes(&[(1.0, Some(49.0)), (1.0, Some(49.0))]);
+    let asks = texts(&t, None);
+    assert_eq!(
+        asks.iter()
+            .filter(|(p, _)| matches!(p, grab::Piece::Absolute(..)))
+            .count(),
+        1
+    );
+}

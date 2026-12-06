@@ -134,6 +134,8 @@ pub enum Piece {
     Work,
     Season(u32),
     Episode(u32, u32),
+    /// An episode searched by its absolute number as plain text, no season or episode parameters.
+    Absolute(u32, u32),
 }
 
 /// The target's single unit: none is the whole work.
@@ -189,7 +191,7 @@ pub fn asks(t: &Target, custom: Option<&str>) -> Vec<(Piece, String)> {
         }
     }
     let query = search_query(t, custom);
-    let asks: Vec<(Piece, String)> = t
+    let mut asks: Vec<(Piece, String)> = t
         .search_units
         .iter()
         .filter_map(|u| match (u.group, u.number) {
@@ -199,6 +201,18 @@ pub fn asks(t: &Target, custom: Option<&str>) -> Vec<(Piece, String)> {
         })
         .map(|p| (p, query.clone()))
         .collect();
+    for u in &t.search_units {
+        let (Some(s), Some(e), Some(a)) = (u.group, u.number, u.absolute) else {
+            continue;
+        };
+        let ask = (
+            Piece::Absolute(s, e as u32),
+            format!("{query} {}", pad2(a as u32)),
+        );
+        if !asks.contains(&ask) {
+            asks.push(ask);
+        }
+    }
     if asks.is_empty() {
         vec![(Piece::Work, query)]
     } else {
@@ -218,6 +232,7 @@ async fn search_asks(
     for (ask, query) in asks {
         let found = match *ask {
             Piece::Episode(s, e) => torznab::search_series(ix, kind, query, s, e, ids, round).await,
+            Piece::Absolute(..) => torznab::search_text(ix, kind, query, round).await,
             Piece::Season(s) => torznab::search_season_pack(ix, kind, query, s, ids, round).await,
             Piece::Work => torznab::search_movie(ix, kind, query, ids, round).await,
         };
