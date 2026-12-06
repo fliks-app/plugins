@@ -66,6 +66,9 @@ const SEARCH: &str = include_str!("../tests/fixtures/search.json");
 const SERIES: &str = include_str!("../tests/fixtures/series_2000_extended.json");
 const EPISODES: &str = include_str!("../tests/fixtures/series_2000_episodes_default.json");
 const EPISODES_FRA: &str = include_str!("../tests/fixtures/series_2000_episodes_fra.json");
+const EPISODES_ENG: &str = r#"{"data":{"episodes":[
+    {"id":1,"seasonNumber":1,"number":1,"name":" Pilot "},
+    {"id":2,"seasonNumber":1,"number":2,"name":"  "}]}}"#;
 const MOVIE: &str = include_str!("../tests/fixtures/movie_1001_extended.json");
 const PERSON_7: &str = include_str!("../tests/fixtures/person_777_extended.json");
 const PERSON_5: &str = include_str!("../tests/fixtures/person_5555_extended.json");
@@ -335,6 +338,7 @@ fn series_with_episodes() -> Tvdb<Fake> {
         "/series/2000/episodes/default" => ok(EPISODES),
         "/series/2000/extended" => ok(SERIES),
         "/series/2000/episodes/default/fra" => ok(EPISODES_FRA),
+        "/series/2000/episodes/default/eng" => ok(EPISODES_ENG),
         _ => (404, None, "{}".into()),
     })
 }
@@ -379,11 +383,13 @@ fn seasons_pick_the_translation_and_fall_back_to_the_episode() {
             "seasonNumber": 1, "episodeCount": 2, "overview": null, "airDate": "2008-01-20",
             "posterUrl": null,
             "episodes": [
-                {"episodeNumber": 1, "title": "Pilote", "overview": "Le pilote.",
+                {"episodeNumber": 1, "title": "Pilote", "englishTitle": "Pilot",
+                 "overview": "Le pilote.",
                  "airDate": "2008-01-20", "runtime": 58,
                  "stillUrl": "https://artworks.thetvdb.com/e1.jpg",
                  "externalIds": [{"provider": "tvdb", "value": "1"}]},
-                {"episodeNumber": 2, "title": "Second Episode", "overview": null,
+                {"episodeNumber": 2, "title": "Second Episode", "englishTitle": null,
+                 "overview": null,
                  "airDate": "2008-01-27", "runtime": 48, "stillUrl": null,
                  "externalIds": [{"provider": "tvdb", "value": "2"}]}
             ]
@@ -391,6 +397,39 @@ fn seasons_pick_the_translation_and_fall_back_to_the_episode() {
     );
     assert_eq!(seasons[0]["airDate"], Value::Null);
     assert_eq!(seasons[0]["episodes"][0]["overview"], Value::Null);
+}
+
+fn english_titles(seasons: &[Value]) -> Vec<Value> {
+    let season = seasons.iter().find(|s| s["seasonNumber"] == 1);
+    season.unwrap()["episodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["englishTitle"].clone())
+        .collect()
+}
+
+#[test]
+fn an_english_library_reuses_its_titles_without_another_call() {
+    let t = series_with_episodes();
+    let seasons = run(t.seasons(2000, None, "eng")).unwrap();
+    assert_eq!(english_titles(&seasons), [json!("Pilot"), Value::Null]);
+    let n = t.http.seen.borrow().len();
+    let eng = (0..n).filter(|&i| asked(&t, i).1.ends_with("/eng")).count();
+    assert_eq!(eng, 1);
+}
+
+#[test]
+fn a_missing_english_translation_gives_null_titles() {
+    let t = tvdb(|p| match p {
+        "/login" => ok(LOGIN),
+        "/series/2000/episodes/default" => ok(EPISODES),
+        "/series/2000/episodes/default/fra" => ok(EPISODES_FRA),
+        "/series/2000/extended" => ok(SERIES),
+        _ => (404, None, "{}".into()),
+    });
+    let seasons = run(t.seasons(2000, None, "fra")).unwrap();
+    assert_eq!(english_titles(&seasons), [Value::Null, Value::Null]);
 }
 
 #[test]

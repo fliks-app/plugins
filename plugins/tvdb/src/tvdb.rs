@@ -229,6 +229,22 @@ impl<H: Http> Tvdb<H> {
         if let Some(n) = only {
             episodes.retain(|e| get(e, "seasonNumber").as_i64() == Some(n));
         }
+        // Release groups name specials in English, whatever the library language.
+        let english: BTreeMap<i64, String> = if code == "eng" {
+            BTreeMap::new()
+        } else {
+            match self.all_episodes(id, only, Some("eng")).await {
+                Ok(eps) => eps
+                    .iter()
+                    .filter_map(|e| Some((get(e, "id").as_i64()?, trimmed_name(e)?)))
+                    .collect(),
+                Err(ProviderError::NotFound) => BTreeMap::new(),
+                Err(e) => {
+                    fliks_plugin_sdk::warn!("tvdb {id}: english episode titles: {e}");
+                    BTreeMap::new()
+                }
+            }
+        };
         let series = self
             .data(
                 &format!("/series/{id}/extended"),
@@ -257,9 +273,17 @@ impl<H: Http> Tvdb<H> {
                     .iter()
                     .map(|ep| {
                         let pick = |k: &str| text(ep, k);
+                        let english_title = if code == "eng" {
+                            trimmed_name(ep)
+                        } else {
+                            get(ep, "id")
+                                .as_i64()
+                                .and_then(|i| english.get(&i).cloned())
+                        };
                         json!({
                             "episodeNumber": nn(ep, "number"),
                             "title": pick("name").map_or_else(|| nn(ep, "name"), Value::from),
+                            "englishTitle": english_title,
                             "overview": pick("overview").map_or(Value::Null, Value::from),
                             "airDate": nn(ep, "aired"),
                             "runtime": nn(ep, "runtime"),
@@ -797,4 +821,9 @@ fn movie_fields(o: &mut Map<String, Value>, m: &Value) {
         .chain(pluck(arr(get(m, "companies"), "studio"), "name"))
         .collect();
     o.insert("productionCompanies".into(), companies.into());
+}
+
+fn trimmed_name(ep: &Value) -> Option<String> {
+    let n = get(ep, "name").as_str()?.trim();
+    (!n.is_empty()).then(|| n.to_owned())
 }
