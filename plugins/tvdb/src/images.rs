@@ -1,5 +1,5 @@
 //! The artwork of a TheTVDB record as image candidates.
-use crate::map::{get, text};
+use crate::map::{get, image_url, text};
 use crate::tvdb::{Http, Result, Tvdb, aired_seasons, missing};
 use fliks_plugin_sdk_provider::{ImageCandidate, ImageScope, ProviderError};
 use provider_common::lang::normalize_language_code;
@@ -23,9 +23,10 @@ pub fn candidates(artworks: &Value) -> Vec<ImageCandidate> {
         .iter()
         .filter_map(|a| {
             let url = text(a, "image")
-                .filter(|u| u.starts_with("https://") && !u.contains("/images/missing/"))?;
+                .and_then(image_url)
+                .filter(|u| u.starts_with("https://"))?;
             Some(ImageCandidate {
-                url: url.to_owned(),
+                url,
                 slot: slot(get(a, "type").as_i64()?)?.into(),
                 language: text(a, "language").map(|l| normalize_language_code(Some(l))),
                 width: dim(a, "width"),
@@ -39,9 +40,10 @@ pub fn candidates(artworks: &Value) -> Vec<ImageCandidate> {
 /// A person's single portrait.
 pub fn portrait(person: &Value) -> Vec<ImageCandidate> {
     text(person, "image")
-        .filter(|u| u.starts_with("https://") && !u.contains("/images/missing/"))
+        .and_then(image_url)
+        .filter(|u| u.starts_with("https://"))
         .map(|u| ImageCandidate {
-            url: u.to_owned(),
+            url: u,
             slot: "photo".into(),
             ..Default::default()
         })

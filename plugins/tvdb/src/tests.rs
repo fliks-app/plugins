@@ -1,3 +1,4 @@
+use crate::map::image;
 use crate::tvdb::*;
 use fliks_plugin_sdk_provider::ProviderError;
 use serde_json::{Value, json};
@@ -386,7 +387,7 @@ fn seasons_pick_the_translation_and_fall_back_to_the_episode() {
                 {"episodeNumber": 1, "title": "Pilote", "englishTitle": "Pilot",
                  "overview": "Le pilote.",
                  "airDate": "2008-01-20", "runtime": 58,
-                 "stillUrl": "https://artworks.thetvdb.com/e1.jpg",
+                 "stillUrl": "https://artworks.thetvdb.com/banners/v4/episode/1/screencap/e1.jpg",
                  "externalIds": [{"provider": "tvdb", "value": "1"}]},
                 {"episodeNumber": 2, "title": "Second Episode", "englishTitle": null,
                  "overview": null,
@@ -556,6 +557,19 @@ fn a_person_and_credits_follow_the_server_mapping() {
             "releaseDate": "1999-01-01", "rating": 0, "job": "Director", "department": "Director"
         }])
     );
+}
+
+#[test]
+fn image_paths_become_absolute_urls() {
+    let url = "https://artworks.thetvdb.com/banners/p.jpg";
+    assert_eq!(image(&json!({"i": "/banners/p.jpg"}), "i"), json!(url));
+    assert_eq!(image(&json!({"i": url}), "i"), json!(url));
+    assert_eq!(
+        image(&json!({"i": "/banners/images/missing/p.jpg"}), "i"),
+        Value::Null
+    );
+    let c = crate::images::candidates(&json!([{"image": "/banners/p.jpg", "type": 2}]));
+    assert_eq!(c[0].url, url);
 }
 
 #[test]
