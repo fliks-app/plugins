@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1](https://github.com/fliks-app/plugins/compare/tvdb-v1.6.0...tvdb-v1.6.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **tvdb:** make relative image paths absolute ([#299](https://github.com/fliks-app/plugins/issues/299)) ([10cd2b8](https://github.com/fliks-app/plugins/commit/10cd2b8582e8a25b9ff764e7d0ff9128786aac39))
+
 ## [1.6.0](https://github.com/fliks-app/plugins/compare/tvdb-v1.5.0...tvdb-v1.6.0) (2026-12-06)
 
 
