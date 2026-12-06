@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.0](https://github.com/fliks-app/plugins/compare/download-v3.4.2...download-v3.5.0) (2026-12-06)
+
+
+### Features
+
+* **download:** search anime episodes by their absolute number ([#301](https://github.com/fliks-app/plugins/issues/301)) ([9ab8703](https://github.com/fliks-app/plugins/commit/9ab8703bd8854a861f29c956371199d870fc8606))
+
 ## [3.4.2](https://github.com/fliks-app/plugins/compare/download-v3.4.1...download-v3.4.2) (2026-12-06)
 
 
