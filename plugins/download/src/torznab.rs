@@ -806,6 +806,34 @@ pub async fn search_season_pack(
     }
 }
 
+/// A plain text search over the TV categories.
+pub async fn search_text(
+    ix: &mut IndexerRow,
+    kind: Kind,
+    query: &str,
+    round: Round,
+) -> Result<Vec<Release>, Lapsed> {
+    let Some((base, key)) = search_target(ix, kind) else {
+        return Ok(vec![]);
+    };
+    if !ensure_caps(ix, round).await? {
+        return Ok(vec![]);
+    }
+    let url = format!(
+        "{base}?{}",
+        build_query(&Query {
+            t: "search",
+            q: Some(query),
+            cat: "5000",
+            api_key: &key,
+            ..Default::default()
+        })
+    );
+    Ok(exec_search(&url, "search", ix, round)
+        .await?
+        .unwrap_or_default())
+}
+
 pub async fn search_series(
     ix: &mut IndexerRow,
     kind: Kind,
