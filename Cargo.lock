@@ -1505,7 +1505,7 @@ dependencies = [
 
 [[package]]
 name = "fk-plugin-tvdb"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "fliks-plugin-sdk",
  "fliks-plugin-sdk-provider",
