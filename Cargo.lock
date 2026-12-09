@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "fk-plugin-tmdb"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "fliks-plugin-sdk",
  "fliks-plugin-sdk-provider",
