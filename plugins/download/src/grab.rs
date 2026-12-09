@@ -636,6 +636,28 @@ pub fn album_queries(t: &Target, custom: Option<&str>) -> Vec<String> {
         .collect()
 }
 
+/// The queries that find a book: author and main title, the full title, then the main title alone,
+/// the main title being cut at the subtitle. A custom query stands alone.
+pub fn book_queries(author: Option<&str>, title: &str, custom: Option<&str>) -> Vec<String> {
+    if let Some(c) = custom.map(str::trim).filter(|c| !c.is_empty()) {
+        return vec![c.to_owned()];
+    }
+    let main = [": ", " - "]
+        .iter()
+        .filter_map(|sep| title.find(sep))
+        .min()
+        .map(|i| title[..i].trim())
+        .filter(|m| !m.is_empty())
+        .unwrap_or(title);
+    let mut out: Vec<String> = author
+        .map(|a| format!("{a} {main}"))
+        .into_iter()
+        .chain([title.to_owned(), main.to_owned()])
+        .collect();
+    out.dedup();
+    out
+}
+
 /// Who a streamed search reports to.
 pub struct Stream {
     pub user_id: u32,
@@ -705,6 +727,7 @@ pub fn search_scored(
     let issues = &issue_queries(target, custom);
     let albums = &album_queries(target, custom);
     let author = author_of(target).filter(|_| custom.is_none_or(|c| c.trim().is_empty()));
+    let books = &book_queries(author, &query, custom);
 
     if is_special(target) && asks(target, custom).is_empty() {
         let what = match piece(target) {
@@ -759,7 +782,7 @@ pub fn search_scored(
             .iter_mut()
             .map(|ix| async move {
                 let out = if book {
-                    torznab::search_book(ix, kind, target.family, author, query, round).await
+                    torznab::search_book(ix, kind, target.family, author, query, books, round).await
                 } else if comic {
                     torznab::search_comic(ix, kind, issues, round).await
                 } else if album {
@@ -1528,6 +1551,25 @@ fn collect_feed(asks: &mut Asks) -> R<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_book_is_searched_without_its_subtitle_too() {
+        let full = "Wonderbook: The Illustrated Guide";
+        assert_eq!(
+            book_queries(Some("Jeff VanderMeer"), full, None),
+            ["Jeff VanderMeer Wonderbook", full, "Wonderbook"]
+        );
+        assert_eq!(
+            book_queries(None, "Dune - Book One", None),
+            ["Dune - Book One", "Dune"]
+        );
+        assert_eq!(
+            book_queries(Some("A"), "Re:Zero", None),
+            ["A Re:Zero", "Re:Zero"]
+        );
+        assert_eq!(book_queries(None, ": x", None), [": x"]);
+        assert_eq!(book_queries(Some("A"), full, Some(" mine ")), ["mine"]);
+    }
 
     #[test]
     fn a_release_listed_twice_is_saved_once() {

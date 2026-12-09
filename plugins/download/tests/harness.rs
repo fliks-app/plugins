@@ -598,7 +598,7 @@ async fn an_adopted_ledger_runs_only_the_new_migrations() {
     .await;
     assert!(logged(
         &h,
-        "migrations applied: 0009_indexer_throttle, 0010_poller_state, 0011_download_history_import_lease, 0012_item_history, 0013_indexer_caps_books, 0014_download_history_family, 0015_download_history_retry_later, 0016_release_refs, 0017_import_reports"
+        "migrations applied: 0009_indexer_throttle, 0010_poller_state, 0011_download_history_import_lease, 0012_item_history, 0013_indexer_caps_books, 0014_download_history_family, 0015_download_history_retry_later, 0016_release_refs, 0017_import_reports, 0018_indexer_caps_reprobe"
     ));
     let backfilled = scalar_i64(
         &mut db,

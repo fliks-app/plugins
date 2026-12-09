@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 
-pub const MIGRATIONS: [(&str, &str); 17] = [
+pub const MIGRATIONS: [(&str, &str); 18] = [
     (
         "0001_initial_schema",
         include_str!("../migrations/0001_initial_schema.sql"),
@@ -76,6 +76,10 @@ pub const MIGRATIONS: [(&str, &str); 17] = [
     (
         "0017_import_reports",
         include_str!("../migrations/0017_import_reports.sql"),
+    ),
+    (
+        "0018_indexer_caps_reprobe",
+        include_str!("../migrations/0018_indexer_caps_reprobe.sql"),
     ),
 ];
 
