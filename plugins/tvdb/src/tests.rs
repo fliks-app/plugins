@@ -507,15 +507,18 @@ fn find_by_answers_the_first_series_then_movie() {
 }
 
 #[test]
-fn find_by_swallows_a_failed_lookup_but_not_a_failed_login() {
-    let t = tvdb(|p| {
-        if p == "/login" {
-            ok(LOGIN)
-        } else {
-            (500, None, "{}".into())
-        }
-    });
-    assert_eq!(run(t.find_by_imdb("tt1")).unwrap(), None);
+fn find_by_reads_a_404_as_no_title_and_fails_on_any_other_error() {
+    let answering = |status: u16| {
+        tvdb(move |p| {
+            if p == "/login" {
+                ok(LOGIN)
+            } else {
+                (status, None, "{}".into())
+            }
+        })
+    };
+    assert_eq!(run(answering(404).find_by_imdb("tt1")).unwrap(), None);
+    assert!(run(answering(500).find_by_imdb("tt1")).is_err());
     let t = tvdb(|_| (401, None, "{}".into()));
     assert!(matches!(
         run(t.find_by_imdb("tt1")),

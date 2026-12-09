@@ -392,12 +392,11 @@ impl<H: Http> Tvdb<H> {
         Ok(json!({"cast": cast, "crew": crew}))
     }
 
-    /// The first `series` then `movie` of the remote-id lookup; a failed call is `None`, a failed
-    /// login is not.
+    /// The first `series` then `movie` of the remote-id lookup; `None` when TheTVDB knows no title for it.
     pub async fn find_by_imdb(&self, id: &str) -> Result<Option<(String, &'static str)>> {
-        self.token(None).await?;
-        let Ok(d) = self.data(&format!("/search/remoteid/{id}"), &[]).await else {
-            return Ok(None);
+        let d = match self.data(&format!("/search/remoteid/{id}"), &[]).await {
+            Err(ProviderError::NotFound) => return Ok(None),
+            d => d?,
         };
         for r in d.as_array().map(Vec::as_slice).unwrap_or_default() {
             for tv in [true, false] {
