@@ -948,17 +948,46 @@ pub async fn search_movie(
     }
 }
 
-/// `t=book` with the author and title the tracker advertises, else `t=search`; the category
-/// is the family's own (ebook or audiobook). An indexer without that category is skipped.
+/// `t=search` with each query in turn, stopping at the first that finds releases.
+async fn search_each(
+    ix: &IndexerRow,
+    (base, key): &(String, String),
+    cat: &str,
+    query_type: &str,
+    queries: &[String],
+    round: Round,
+) -> Result<Result<Vec<Release>, Failed>, Lapsed> {
+    for q in queries {
+        let url = format!(
+            "{base}?{}",
+            build_query(&Query {
+                t: "search",
+                q: Some(q),
+                cat,
+                api_key: key,
+                ..Default::default()
+            })
+        );
+        match exec_search(&url, query_type, ix, round).await? {
+            Ok(found) if found.is_empty() => {}
+            other => return Ok(other),
+        }
+    }
+    Ok(Ok(vec![]))
+}
+
+/// `t=book` with the author and title the tracker advertises, else `t=search` with each query in
+/// turn; the category is the family's own (ebook or audiobook). An indexer without it is skipped.
 pub async fn search_book(
     ix: &mut IndexerRow,
     kind: Kind,
     family: Family,
     author: Option<&str>,
     title: &str,
+    queries: &[String],
     round: Round,
 ) -> Result<Vec<Release>, Lapsed> {
-    let Some((base, key)) = search_target(ix, kind) else {
+    let Some(target) = search_target(ix, kind) else {
         return Ok(vec![]);
     };
     if !ensure_caps(ix, round).await? {
@@ -969,24 +998,25 @@ pub async fn search_book(
         return Ok(vec![]);
     };
     let cat = cat.to_string();
-    let text = match author {
-        Some(a) => format!("{a} {title}"),
-        None => title.to_owned(),
-    };
-    let book = ix.caps_book_search && !ix.caps_search_fallback;
+    if !ix.caps_book_search || ix.caps_search_fallback {
+        return Ok(search_each(ix, &target, &cat, "book", queries, round)
+            .await?
+            .unwrap_or_default());
+    }
     let params = ix.caps_book_search_params.as_deref();
     let advertises =
         |p: &str| params.is_some_and(|ps| ps.split(',').any(|a| a.trim().eq_ignore_ascii_case(p)));
     // The title param carries the title alone; without it the text query stands in.
-    let typed_title = book && advertises("title");
+    let typed_title = advertises("title");
+    let (base, key) = &target;
     let url = format!(
         "{base}?{}",
         build_query(&Query {
-            t: if book { "book" } else { "search" },
-            q: Some(if typed_title { "" } else { &text }),
+            t: "book",
+            q: Some(if typed_title { "" } else { &queries[0] }),
             cat: &cat,
-            api_key: &key,
-            author: author.filter(|_| book),
+            api_key: key,
+            author,
             title: typed_title.then_some(title),
             supported_params: params,
             ..Default::default()
@@ -994,22 +1024,12 @@ pub async fn search_book(
     );
     match exec_search(&url, "book", ix, round).await? {
         Ok(r) => Ok(r),
-        Err(err) if book && err.refused => {
+        Err(err) if err.refused => {
             warn!(
                 "[{}] t=book failed ({err}), falling back to t=search",
                 ix.name
             );
-            let fb = format!(
-                "{base}?{}",
-                build_query(&Query {
-                    t: "search",
-                    q: Some(&text),
-                    cat: &cat,
-                    api_key: &key,
-                    ..Default::default()
-                })
-            );
-            let Ok(r) = exec_search(&fb, "book", ix, round).await? else {
+            let Ok(r) = search_each(ix, &target, &cat, "book", queries, round).await? else {
                 return Ok(vec![]);
             };
             info!(
@@ -1037,7 +1057,7 @@ pub async fn search_comic(
     queries: &[String],
     round: Round,
 ) -> Result<Vec<Release>, Lapsed> {
-    let Some((base, key)) = search_target(ix, kind) else {
+    let Some(target) = search_target(ix, kind) else {
         return Ok(vec![]);
     };
     if !ensure_caps(ix, round).await? {
@@ -1047,25 +1067,11 @@ pub async fn search_comic(
         info!("[{}] skipped — no comics category", ix.name);
         return Ok(vec![]);
     };
-    let cat = cat.to_string();
-    for q in queries {
-        let url = format!(
-            "{base}?{}",
-            build_query(&Query {
-                t: "search",
-                q: Some(q),
-                cat: &cat,
-                api_key: &key,
-                ..Default::default()
-            })
-        );
-        match exec_search(&url, "search", ix, round).await? {
-            Ok(found) if !found.is_empty() => return Ok(found),
-            Ok(_) => {}
-            Err(_) => break,
-        }
-    }
-    Ok(vec![])
+    Ok(
+        search_each(ix, &target, &cat.to_string(), "search", queries, round)
+            .await?
+            .unwrap_or_default(),
+    )
 }
 
 /// `t=search` in the music categories with each query in turn (artist and album, then the album
@@ -1076,7 +1082,7 @@ pub async fn search_album(
     queries: &[String],
     round: Round,
 ) -> Result<Vec<Release>, Lapsed> {
-    let Some((base, key)) = search_target(ix, kind) else {
+    let Some(target) = search_target(ix, kind) else {
         return Ok(vec![]);
     };
     if !ensure_caps(ix, round).await? {
@@ -1086,24 +1092,9 @@ pub async fn search_album(
         info!("[{}] skipped — no music category", ix.name);
         return Ok(vec![]);
     };
-    for q in queries {
-        let url = format!(
-            "{base}?{}",
-            build_query(&Query {
-                t: "search",
-                q: Some(q),
-                cat: &cat,
-                api_key: &key,
-                ..Default::default()
-            })
-        );
-        match exec_search(&url, "search", ix, round).await? {
-            Ok(found) if !found.is_empty() => return Ok(found),
-            Ok(_) => {}
-            Err(_) => break,
-        }
-    }
-    Ok(vec![])
+    Ok(search_each(ix, &target, &cat, "search", queries, round)
+        .await?
+        .unwrap_or_default())
 }
 
 #[cfg(test)]
