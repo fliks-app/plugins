@@ -394,20 +394,34 @@ impl<H: Http> Tvdb<H> {
 
     /// The first `series` then `movie` of the remote-id lookup; `None` when TheTVDB knows no title for it.
     pub async fn find_by_imdb(&self, id: &str) -> Result<Option<(String, &'static str)>> {
-        let d = match self.data(&format!("/search/remoteid/{id}"), &[]).await {
-            Err(ProviderError::NotFound) => return Ok(None),
-            d => d?,
-        };
-        for r in d.as_array().map(Vec::as_slice).unwrap_or_default() {
-            for tv in [true, false] {
-                let w = get(r, kind_name(tv));
-                if !w.is_null() {
-                    return Ok(id_string(get(w, "id")).map(|i| (i, kind_name(tv))));
-                }
-            }
-        }
-        Ok(None)
+        Ok(self.remote(id).await?.iter().find_map(|r| {
+            [true, false]
+                .into_iter()
+                .find_map(|tv| titled(r, tv).map(|i| (i, kind_name(tv))))
+        }))
     }
+
+    /// The first title of `kind` the remote-id lookup holds, even when it holds one of the other kind.
+    pub async fn find_by_imdb_kind(&self, id: &str, kind: &str) -> Result<Option<String>> {
+        let Some(tv) = [true, false].into_iter().find(|tv| kind_name(*tv) == kind) else {
+            return Ok(None);
+        };
+        Ok(self.remote(id).await?.iter().find_map(|r| titled(r, tv)))
+    }
+
+    /// The results of the remote-id lookup; none when TheTVDB knows no title for it.
+    async fn remote(&self, id: &str) -> Result<Vec<Value>> {
+        match self.data(&format!("/search/remoteid/{id}"), &[]).await {
+            Err(ProviderError::NotFound) => Ok(vec![]),
+            d => Ok(arr_of(&d?).to_vec()),
+        }
+    }
+}
+
+/// The id of the movie or series a remote-id result holds; a result without an id holds none.
+fn titled(r: &Value, tv: bool) -> Option<String> {
+    let w = get(r, kind_name(tv));
+    (!w.is_null()).then(|| id_string(get(w, "id"))).flatten()
 }
 
 fn kind_name(tv: bool) -> &'static str {

@@ -507,6 +507,18 @@ fn find_by_answers_the_first_series_then_movie() {
 }
 
 #[test]
+fn find_by_kind_answers_the_title_of_that_kind_when_both_match() {
+    let t = tvdb(|p| match p {
+        "/login" => ok(LOGIN),
+        _ => ok(r#"{"data":[{"movie":{"id":7}},{"series":{"id":"8"}}]}"#),
+    });
+    let by = |kind| run(t.find_by_imdb_kind("tt0000001", kind)).unwrap();
+    assert_eq!(by("movie").as_deref(), Some("7"));
+    assert_eq!(by("series").as_deref(), Some("8"));
+    assert_eq!(by("book"), None);
+}
+
+#[test]
 fn find_by_reads_a_404_as_no_title_and_fails_on_any_other_error() {
     let answering = |status: u16| {
         tvdb(move |p| {

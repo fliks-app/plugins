@@ -2,7 +2,7 @@
   "id": "fliks.tmdb",
   "pluginApi": 3,
   "name": "TMDB",
-  "fliks": ">=7.4.0 <8.0.0",
+  "fliks": ">=7.6.0 <8.0.0",
   "author": "Fliks",
   "description": "Movie and series metadata, images, people and lists from The Movie Database.",
   "license": "AGPL-3.0-or-later",
@@ -17,8 +17,8 @@
   "provider": {
     "namespaces": [{ "name": "tmdb" }],
     "kinds": {
-      "movie": ["search", "work", "person", "credits", "findBy", "lists", "images"],
-      "series": ["search", "work", "children", "childStubs", "person", "credits", "findBy", "lists", "images"]
+      "movie": ["search", "work", "person", "credits", "findBy", "findByKind", "lists", "images"],
+      "series": ["search", "work", "children", "childStubs", "person", "credits", "findBy", "findByKind", "lists", "images"]
     },
     "findBy": ["imdb", "tvdb"],
     "limits": { "ratePerSec": 40, "burst": 40 },

@@ -151,6 +151,17 @@ impl MetadataProvider for Provider {
         }))
     }
 
+    fn find_by_kind(kind: String, source: ExternalId, _lang: Lang) -> Res<Option<ExternalId>> {
+        if source.provider != "imdb" {
+            return Ok(None);
+        }
+        let found = block_on(client().find_by_imdb_kind(&source.value, &kind))?;
+        Ok(found.map(|value| ExternalId {
+            provider: "tvdb".into(),
+            value,
+        }))
+    }
+
     fn fetch_person(id: ExternalId, lang: Lang) -> Res<String> {
         json_of(block_on(
             client().person(numeric(&id)?, code(&lang.language)),
