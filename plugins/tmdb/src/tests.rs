@@ -406,6 +406,25 @@ fn find_by_answers_the_first_match_and_ignores_other_sources() {
 }
 
 #[test]
+fn find_by_kind_answers_the_title_of_that_kind_when_both_match() {
+    let t = tmdb(|_| ok(r#"{"movie_results":[{"id":7}],"tv_results":[{"id":8}]}"#));
+    let by = |kind| run(t.find_by_kind("imdb", "tt0000001", kind, &en())).unwrap();
+    assert_eq!(by("movie").as_deref(), Some("7"));
+    assert_eq!(by("series").as_deref(), Some("8"));
+    assert_eq!(by("book"), None);
+    assert_eq!(
+        t.http.seen.borrow().len(),
+        2,
+        "no lookup for a kind TMDB has no titles of"
+    );
+    let t = tmdb(|_| ok(r#"{"movie_results":[{"id":7}],"tv_results":[]}"#));
+    assert_eq!(
+        run(t.find_by_kind("imdb", "tt0000001", "series", &en())).unwrap(),
+        None
+    );
+}
+
+#[test]
 fn a_person_and_credits_follow_the_server_mapping() {
     let person = include_str!("../tests/fixtures/person_603.json");
     let t = tmdb(move |_| ok(person));

@@ -73,6 +73,12 @@ fn results(v: &Value) -> Result<&[Value]> {
         .ok_or_else(|| upstream(None, "Cannot read properties of undefined (reading 'map')"))
 }
 
+/// The id of the first movie or show of a `/find` answer.
+fn first_result(d: &Value, tv: bool) -> Option<String> {
+    let k = if tv { "tv_results" } else { "movie_results" };
+    arr(d, k).first().and_then(|m| id_string(get(m, "id")))
+}
+
 fn kind_name(tv: bool) -> &'static str {
     if tv { "series" } else { "movie" }
 }
@@ -240,13 +246,41 @@ impl<H: Http> Tmdb<H> {
         Ok(out)
     }
 
-    /// The TMDB id and kind of the title an IMDB or TVDB id names.
+    /// The TMDB id and kind of the title an IMDB or TVDB id names, a movie first.
     pub async fn find_by(
         &self,
         source: &str,
         id: &str,
         lang: &Resolved,
     ) -> Result<Option<(String, &'static str)>> {
+        let Some(d) = self.find(source, id, lang).await? else {
+            return Ok(None);
+        };
+        Ok([false, true]
+            .into_iter()
+            .find_map(|tv| first_result(&d, tv).map(|i| (i, kind_name(tv)))))
+    }
+
+    /// The TMDB id of the title of `kind` an IMDB or TVDB id names, even when it also names one of
+    /// the other kind.
+    pub async fn find_by_kind(
+        &self,
+        source: &str,
+        id: &str,
+        kind: &str,
+        lang: &Resolved,
+    ) -> Result<Option<String>> {
+        let Some(tv) = [false, true].into_iter().find(|tv| kind_name(*tv) == kind) else {
+            return Ok(None);
+        };
+        Ok(self
+            .find(source, id, lang)
+            .await?
+            .and_then(|d| first_result(&d, tv)))
+    }
+
+    /// The `/find` answer for an IMDB or TVDB id; `None` for another source.
+    async fn find(&self, source: &str, id: &str, lang: &Resolved) -> Result<Option<Value>> {
         let external = match source {
             "imdb" => "imdb_id",
             "tvdb" => "tvdb_id",
@@ -259,10 +293,7 @@ impl<H: Http> Tmdb<H> {
                 q(&[("external_source", external), ("language", &lang.locale)]),
             )
             .await?;
-        let first = |k: &str| arr(&d, k).first().and_then(|m| id_string(get(m, "id")));
-        Ok(first("movie_results")
-            .map(|i| (i, kind_name(false)))
-            .or_else(|| first("tv_results").map(|i| (i, kind_name(true)))))
+        Ok(Some(d))
     }
 
     pub async fn person(&self, id: i64, lang: &Resolved) -> Result<Value> {

@@ -129,6 +129,19 @@ impl MetadataProvider for Provider {
         }))
     }
 
+    fn find_by_kind(kind: String, source: ExternalId, lang: Lang) -> Res<Option<ExternalId>> {
+        let found = block_on(client().find_by_kind(
+            &source.provider,
+            &source.value,
+            &kind,
+            &Resolved::of(&lang),
+        ))?;
+        Ok(found.map(|value| ExternalId {
+            provider: "tmdb".into(),
+            value,
+        }))
+    }
+
     fn fetch_person(id: ExternalId, lang: Lang) -> Res<String> {
         json(block_on(
             client().person(numeric(&id)?, &Resolved::of(&lang)),
