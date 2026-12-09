@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.2](https://github.com/fliks-app/plugins/compare/tvdb-v1.6.1...tvdb-v1.6.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **tvdb:** report a failed imdb lookup instead of a missing title ([#303](https://github.com/fliks-app/plugins/issues/303)) ([e75cd35](https://github.com/fliks-app/plugins/commit/e75cd35a32196b0b19d1f71f05c559ec2c855a33))
+
 ## [1.6.1](https://github.com/fliks-app/plugins/compare/tvdb-v1.6.0...tvdb-v1.6.1) (2026-12-06)
 
 
