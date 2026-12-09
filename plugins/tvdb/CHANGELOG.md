@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/fliks-app/plugins/compare/tvdb-v1.6.2...tvdb-v1.7.0) (2026-12-09)
+
+
+### Features
+
+* **tmdb,tvdb:** answer the title of the kind the host asks for ([#305](https://github.com/fliks-app/plugins/issues/305)) ([70d0613](https://github.com/fliks-app/plugins/commit/70d0613f8fa4958e39616237feac8aacd7696a18))
+
 ## [1.6.2](https://github.com/fliks-app/plugins/compare/tvdb-v1.6.1...tvdb-v1.6.2) (2026-12-09)
 
 
