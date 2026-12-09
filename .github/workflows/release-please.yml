@@ -11,6 +11,11 @@ on:
         description: JSON list of plugin folders to package again, e.g. ["plugins/tmdb"]; empty runs release-please
         required: false
 
+# Release PRs merged in a row each start a run; in parallel they race on the autorelease labels.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
 permissions:
   contents: write
   pull-requests: write
