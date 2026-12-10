@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.1](https://github.com/fliks-app/plugins/compare/download-v3.5.0...download-v3.5.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **download:** retry book searches without the subtitle ([#311](https://github.com/fliks-app/plugins/issues/311)) ([fdf8acb](https://github.com/fliks-app/plugins/commit/fdf8acb10ea50fa3c7b1c9399e36eb5bfd5a7032))
+
 ## [3.5.0](https://github.com/fliks-app/plugins/compare/download-v3.4.2...download-v3.5.0) (2026-12-06)
 
 
