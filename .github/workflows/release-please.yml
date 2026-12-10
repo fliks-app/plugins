@@ -19,6 +19,10 @@ jobs:
   release-please:
     if: github.event_name == 'push' || !inputs.paths
     runs-on: ubuntu-latest
+    # Release PRs merged in a row each start a run; in parallel they race on the autorelease labels.
+    concurrency:
+      group: release-please
+      cancel-in-progress: false
     outputs:
       paths: ${{ steps.rp.outputs.paths_released }}
     steps:
