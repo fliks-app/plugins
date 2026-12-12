@@ -256,6 +256,17 @@
           "jsonpath": "$.package[?(@.name.value=='fk-plugin-podcasts')].version"
         }
       ]
+    },
+    "plugins/deezer": {
+      "release-type": "rust",
+      "component": "deezer",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='fk-plugin-deezer')].version"
+        }
+      ]
     }
   }
 }

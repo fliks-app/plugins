@@ -1,0 +1,47 @@
+{
+  "id": "fliks.deezercatalog",
+  "pluginApi": 3,
+  "name": "Deezer catalog",
+  "fliks": ">=7.7.0 <8.0.0",
+  "author": "Fliks",
+  "description": "Fast music search across albums, artists and tracks from the Deezer catalog.",
+  "license": "AGPL-3.0-or-later",
+  "homepage": "https://www.deezer.com",
+  "logo": "logo.svg",
+  "kind": "process",
+  "runtime": "wasm",
+  "memoryMb": 64,
+  "database": {
+    "schema": false,
+    "coreRefs": []
+  },
+  "scopes": [],
+  "ingestRoots": [],
+  "routes": [],
+  "provider": {
+    "namespaces": [
+      {
+        "name": "deezer"
+      }
+    ],
+    "kinds": {
+      "album": [
+        "musicSearch"
+      ]
+    },
+    "limits": {
+      "ratePerSec": 10,
+      "burst": 10
+    },
+    "requestTimeoutMs": 5000,
+    "imageHosts": [
+      "cdn-images.dzcdn.net",
+      "e-cdns-images.dzcdn.net"
+    ]
+  },
+  "i18n": {
+    "fr": {
+      "deezercatalog.description": "Recherche musicale rapide d'albums, d'artistes et de titres dans le catalogue Deezer."
+    }
+  }
+}
