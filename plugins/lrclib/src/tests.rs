@@ -90,3 +90,34 @@ fn duration_is_rounded_to_seconds_and_bounded() {
         Some("A")
     );
 }
+
+#[test]
+fn a_search_picks_the_same_base_title_within_two_seconds_synced_first() {
+    let pick_for = |title: &str, ms| {
+        let q = LyricsQuery {
+            title: title.into(),
+            ..query(None, ms)
+        };
+        pick(200, None, &fx("search.json"), &q)
+            .unwrap()
+            .and_then(|h| h.source_ref)
+    };
+    assert_eq!(pick_for("Song", Some(182_400)).as_deref(), Some("3"));
+    assert_eq!(
+        pick_for("Song [Remastered]", Some(182_400)).as_deref(),
+        Some("3")
+    );
+    assert_eq!(pick_for("Song", Some(184_500)).as_deref(), Some("2"));
+    assert_eq!(pick_for("Song", Some(250_000)), None);
+    assert_eq!(pick_for("Song", None), None, "no duration, no guess");
+    assert!(
+        pick(404, None, b"", &query(None, Some(182_400)))
+            .unwrap()
+            .is_none()
+    );
+    let q = LyricsQuery {
+        title: "Song (Live)".into(),
+        ..query(None, None)
+    };
+    assert_eq!(search_params(&q)[0], ("track_name", "song".to_owned()));
+}
