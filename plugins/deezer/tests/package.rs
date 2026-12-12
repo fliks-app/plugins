@@ -11,12 +11,12 @@ fn the_provider_packages_and_verifies() {
     let (name, archive) = c.package(None).unwrap();
     assert_eq!(
         name,
-        format!("fliks.deezer-{}.fkplugin", env!("CARGO_PKG_VERSION"))
+        format!("fliks.deezercatalog-{}.fkplugin", env!("CARGO_PKG_VERSION"))
     );
     let i = build::verify(&archive, vec![], build::MAX_WASM).unwrap();
     let p = &i.manifest["provider"];
-    assert_eq!(p["namespaces"][0]["name"], "fliks.deezer:deezer");
-    assert_eq!(p["kinds"]["album"], serde_json::json!(["lyrics"]));
+    assert_eq!(p["namespaces"][0]["name"], "deezer");
+    assert_eq!(p["kinds"]["album"], serde_json::json!(["musicSearch"]));
     let wasm = std::fs::read(c.wasm_path()).unwrap();
     build::check_world(&wasm, true).unwrap();
 }

@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 pub type R<T> = Result<T, ProviderError>;
 
-pub const HITS: u32 = 10;
+pub const HITS: u32 = 50;
 
 pub fn params(q: &str, page: u32) -> Vec<(&'static str, String)> {
     let mut p = vec![("q", q.to_owned()), ("limit", HITS.to_string())];

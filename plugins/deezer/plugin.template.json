@@ -33,7 +33,7 @@
       "ratePerSec": 10,
       "burst": 10
     },
-    "requestTimeoutMs": 5000,
+    "requestTimeoutMs": 2500,
     "imageHosts": [
       "cdn-images.dzcdn.net",
       "e-cdns-images.dzcdn.net"

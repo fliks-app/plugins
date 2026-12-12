@@ -37,7 +37,7 @@ impl MetadataProvider for Provider {
         let resp = Request::new(Method::Get, url)
             .header("user-agent", USER_AGENT)
             .header("accept", "application/json")
-            .timeout(Duration::from_secs(5))
+            .timeout(Duration::from_millis(2500))
             .budget(&Budget::host())
             .send()
             .map_err(|e| upstream(None, e.to_string()))?;
