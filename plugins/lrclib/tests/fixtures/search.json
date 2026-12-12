@@ -1,0 +1,6 @@
+[
+  {"id": 1, "trackName": "Song", "artistName": "Band", "duration": 300.0, "instrumental": false, "plainLyrics": "la\n", "syncedLyrics": "[00:01.00] la\n"},
+  {"id": 2, "trackName": "Song", "artistName": "Band", "duration": 183.0, "instrumental": false, "plainLyrics": "la la\n", "syncedLyrics": null},
+  {"id": 3, "trackName": "Song (version 1993)", "artistName": "Band", "duration": 182.0, "instrumental": false, "plainLyrics": "la\n", "syncedLyrics": "[00:02.00] la\n"},
+  {"id": 4, "trackName": "Other song", "artistName": "Band", "duration": 182.0, "instrumental": false, "plainLyrics": "lo\n", "syncedLyrics": "[00:03.00] lo\n"}
+]

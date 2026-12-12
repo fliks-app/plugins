@@ -24,6 +24,61 @@ pub fn params(q: &LyricsQuery) -> Vec<(&'static str, String)> {
     p
 }
 
+/// `/api/search` keys: its matches are filtered by [`pick`].
+pub fn search_params(q: &LyricsQuery) -> Vec<(&'static str, String)> {
+    vec![
+        ("track_name", base_title(&q.title)),
+        ("artist_name", q.artist.clone()),
+    ]
+}
+
+/// The title without its trailing `(...)` or `[...]` qualifiers, lowercased.
+fn base_title(t: &str) -> String {
+    let mut t = t.trim();
+    while let Some(open) = t
+        .strip_suffix(')')
+        .and_then(|r| r.rfind('('))
+        .or_else(|| t.strip_suffix(']').and_then(|r| r.rfind('[')))
+    {
+        t = t[..open].trim_end();
+    }
+    t.to_lowercase()
+}
+
+/// The `/api/search` answer, read when `/api/get` misses: a record of the same base title within 2 s of
+/// the track, synced first. Without the track's duration nothing is picked.
+pub fn pick(
+    status: u16,
+    retry_after: Option<&str>,
+    body: &[u8],
+    q: &LyricsQuery,
+) -> R<Option<LyricsHit>> {
+    if status == 404 {
+        return Ok(None);
+    }
+    let Some(ms) = q.duration_ms else {
+        return Ok(None);
+    };
+    let v = json_reply(status, retry_after, body)?;
+    let title = base_title(&q.title);
+    let fits: Vec<&Value> = v
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| {
+            r["duration"]
+                .as_f64()
+                .is_some_and(|d| (d - f64::from(ms) / 1000.0).abs() <= 2.0)
+                && text(r, "trackName").is_some_and(|t| base_title(t) == title)
+        })
+        .collect();
+    Ok(fits
+        .iter()
+        .find(|r| text(r, "syncedLyrics").is_some())
+        .or_else(|| fits.first())
+        .and_then(|r| hit(r)))
+}
+
 /// A 404 is a miss; 429 and 503 carry the seconds to wait.
 pub fn reply(status: u16, retry_after: Option<&str>, body: &[u8]) -> R<Option<LyricsHit>> {
     match status {
