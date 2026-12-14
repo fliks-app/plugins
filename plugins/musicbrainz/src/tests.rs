@@ -495,7 +495,9 @@ fn find_by_resolves_a_barcode_with_or_without_the_leading_zero() {
     let h = Fake::default();
     // Same pick as an ISRC: the official plain album.
     assert_eq!(
-        find_by(&h, "barcode", "0 123456 789012").unwrap().as_deref(),
+        find_by(&h, "barcode", "0 123456 789012")
+            .unwrap()
+            .as_deref(),
         Some("11111111-1111-4111-8111-111111111111")
     );
     // A 12-digit UPC that finds nothing is retried as an EAN-13.
