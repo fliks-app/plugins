@@ -48,6 +48,9 @@ impl MetadataProvider for Provider {
         if let Some(hit) = reply(resp.status, retry.as_deref(), &resp.body)? {
             return Ok(Some(hit));
         }
+        if q.duration_ms.is_none() {
+            return Ok(None);
+        }
         // A release whose title carries a qualifier, "(version 1993)", is only found by a search.
         let resp = call(SEARCH_URL, search_params(&q))?;
         let retry = resp.header("retry-after");

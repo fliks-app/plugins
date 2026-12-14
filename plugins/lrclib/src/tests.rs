@@ -108,8 +108,17 @@ fn a_search_picks_the_same_base_title_within_two_seconds_synced_first() {
         Some("3")
     );
     assert_eq!(pick_for("Song", Some(184_500)).as_deref(), Some("2"));
-    assert_eq!(pick_for("Song", Some(250_000)), None);
+    assert_eq!(pick_for("Song", Some(250_000)), None, "another artist");
     assert_eq!(pick_for("Song", None), None, "no duration, no guess");
+    assert_eq!(
+        pick_for("Song", Some(191_000)),
+        None,
+        "never an instrumental record"
+    );
+    assert!(matches!(
+        pick(503, Some("7"), b"", &query(None, Some(182_400))),
+        Err(ProviderError::RateLimited(Some(7)))
+    ));
     assert!(
         pick(404, None, b"", &query(None, Some(182_400)))
             .unwrap()
