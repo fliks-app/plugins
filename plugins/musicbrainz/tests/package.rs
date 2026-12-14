@@ -35,7 +35,7 @@ fn the_provider_packages_and_verifies() {
     );
     assert_eq!(
         p["findBy"],
-        serde_json::json!(["spotify", "deezer", "isrc"])
+        serde_json::json!(["spotify", "deezer", "isrc", "barcode"])
     );
     let wasm = std::fs::read(c.wasm_path()).unwrap();
     build::check_world(&wasm, true).unwrap();

@@ -12,7 +12,7 @@ the provider of the core namespace `musicbrainz` (`server/docs/spec/music.md` ru
 - `work` is a release group, `children` its releases, `edition` one release with its tracklist, the
   performer, conductor, composer and lyricist credits and the works a track plays.
 - `person` is an artist, `credits` its discography (`{albums}`), `findBy` resolves a Spotify or Deezer
-  album id (through the URL relations) and an ISRC.
+  album id (through the URL relations), an ISRC and a barcode (UPC or EAN).
 - `work` carries the group's `genres`, most voted first; the annotation (editor notes) is not an
   overview. `edition` carries each track's ListenBrainz `popularity`, from one batch call per release.
 - `lists` answers `trending` with `target` = `album` (the default), `artist` or `recording`: the week's
