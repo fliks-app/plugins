@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/fliks-app/plugins/compare/musicbrainz-v1.1.0...musicbrainz-v1.2.0) (2026-12-14)
+
+
+### Features
+
+* **musicbrainz:** resolve an album from its barcode ([#318](https://github.com/fliks-app/plugins/issues/318)) ([1306825](https://github.com/fliks-app/plugins/commit/13068250a2d189e422263365c92fafa02c9210fc))
+
 ## [1.1.0](https://github.com/fliks-app/plugins/compare/musicbrainz-v1.0.2...musicbrainz-v1.1.0) (2026-12-02)
 
 
