@@ -46,7 +46,8 @@
     "findBy": [
       "spotify",
       "deezer",
-      "isrc"
+      "isrc",
+      "barcode"
     ],
     "editionNamespaces": [
       "musicbrainz"

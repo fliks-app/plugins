@@ -497,6 +497,63 @@ fn by_url(h: &impl Http, resource: &str) -> R<Option<String>> {
     }
 }
 
+fn official(r: &Value) -> bool {
+    r["status"]
+        .as_str()
+        .is_some_and(|s| s.eq_ignore_ascii_case("official"))
+}
+
+/// The group of the best release: official plain album first, then official, then the earliest.
+fn best_group(releases: &[Value]) -> Option<String> {
+    let plain_album = |g: &Value| {
+        g["primary-type"].as_str() == Some("Album")
+            && g["secondary-types"].as_array().is_none_or(Vec::is_empty)
+    };
+    releases
+        .iter()
+        .filter_map(|r| {
+            let g = r.get("release-group")?;
+            let id = map::uuid(g["id"].as_str()?)?;
+            let date = g["first-release-date"].as_str().filter(|d| !d.is_empty());
+            let rank = (
+                !(official(r) && plain_album(g)),
+                !official(r),
+                date.is_none(),
+                date.unwrap_or_default().to_owned(),
+            );
+            Some((rank, id))
+        })
+        .min_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, id)| id)
+}
+
+/// The album of a barcode: the best release of the search, trying the UPC/EAN form with or without a
+/// leading 0 when the first finds nothing.
+fn by_barcode(h: &impl Http, value: &str) -> R<Option<String>> {
+    let digits: String = value.chars().filter(char::is_ascii_digit).collect();
+    if digits.is_empty() {
+        return Ok(None);
+    }
+    let forms = match digits.len() {
+        12 => vec![digits.clone(), format!("0{digits}")],
+        13 if digits.starts_with('0') => vec![digits.clone(), digits[1..].to_owned()],
+        _ => vec![digits],
+    };
+    for code in forms {
+        let body = h.mb(
+            "/release",
+            &[
+                ("query", format!("barcode:{code}")),
+                ("limit", PAGE.to_string()),
+            ],
+        )?;
+        if let Some(id) = best_group(&array(&body, "releases")) {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
+}
+
 /// The album of a recording code: the group of its earliest official plain album, else of an official
 /// release; a group in no release is read from the first official release.
 fn by_isrc(h: &impl Http, isrc: &str) -> R<Option<String>> {
@@ -511,31 +568,7 @@ fn by_isrc(h: &impl Http, isrc: &str) -> R<Option<String>> {
         .iter()
         .flat_map(|r| array(r, "releases"))
         .collect();
-    let official = |r: &Value| {
-        r["status"]
-            .as_str()
-            .is_some_and(|s| s.eq_ignore_ascii_case("official"))
-    };
-    let plain_album = |g: &Value| {
-        g["primary-type"].as_str() == Some("Album")
-            && g["secondary-types"].as_array().is_none_or(Vec::is_empty)
-    };
-    let best = releases
-        .iter()
-        .filter_map(|r| {
-            let g = r.get("release-group")?;
-            let id = map::uuid(g["id"].as_str()?)?;
-            let date = g["first-release-date"].as_str().filter(|d| !d.is_empty());
-            let rank = (
-                !(official(r) && plain_album(g)),
-                !official(r),
-                date.is_none(),
-                date.unwrap_or_default().to_owned(),
-            );
-            Some((rank, id))
-        })
-        .min_by(|a, b| a.0.cmp(&b.0));
-    if let Some((_, id)) = best {
+    if let Some(id) = best_group(&releases) {
         return Ok(Some(id));
     }
     let first = releases.iter().find(|r| official(r)).or(releases.first());
@@ -592,6 +625,7 @@ pub fn find_by(h: &impl Http, provider: &str, value: &str) -> R<Option<String>> 
         "spotify" => by_url(h, &format!("https://open.spotify.com/album/{value}")),
         "deezer" => by_url(h, &format!("https://www.deezer.com/album/{value}")),
         "isrc" => by_isrc(h, &value.replace('-', "").to_uppercase()),
+        "barcode" => by_barcode(h, value),
         _ => Ok(None),
     }
 }

@@ -75,6 +75,19 @@ impl Http for Fake {
                 _ => json!({"release-count": 0, "releases": []}),
             });
         }
+        if path == "/release"
+            && let Some((_, v)) = query.iter().find(|(k, _)| *k == "query")
+            && let Some(code) = v.strip_prefix("barcode:")
+        {
+            return Ok(match code {
+                "123456789012" => json!({"releases": []}),
+                _ => {
+                    let mut b = fx("isrc.json");
+                    b["releases"] = b["recordings"][0]["releases"].take();
+                    b
+                }
+            });
+        }
         Ok(match path {
             "/isrc/USAAA2400002" => fx("isrc_recordings.json"),
             "/artist" => fx("search_artist.json"),
@@ -475,6 +488,22 @@ fn credits_without_listenbrainz_still_return_the_albums() {
     let c = credits(&Fake::default(), ARTIST).unwrap();
     assert!(c.get("topRecordings").is_none());
     assert_eq!(c["albums"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn find_by_resolves_a_barcode_with_or_without_the_leading_zero() {
+    let h = Fake::default();
+    // Same pick as an ISRC: the official plain album.
+    assert_eq!(
+        find_by(&h, "barcode", "0 123456 789012").unwrap().as_deref(),
+        Some("11111111-1111-4111-8111-111111111111")
+    );
+    // A 12-digit UPC that finds nothing is retried as an EAN-13.
+    assert_eq!(
+        find_by(&h, "barcode", "123456789012").unwrap().as_deref(),
+        Some("11111111-1111-4111-8111-111111111111")
+    );
+    assert_eq!(find_by(&h, "barcode", "-").unwrap(), None);
 }
 
 #[test]
