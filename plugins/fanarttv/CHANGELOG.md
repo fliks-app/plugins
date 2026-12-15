@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/fliks-app/plugins/compare/fanarttv-v1.1.0...fanarttv-v1.2.0) (2026-12-15)
+
+
+### Features
+
+* **music:** cache artist pages for 30 days in musicbrainz and fanarttv ([#320](https://github.com/fliks-app/plugins/issues/320)) ([b030ab7](https://github.com/fliks-app/plugins/commit/b030ab780ab611de6696c6604a95a1fc87ba271e))
+
 ## [1.1.0](https://github.com/fliks-app/plugins/compare/fanarttv-v1.0.1...fanarttv-v1.1.0) (2026-12-02)
 
 
