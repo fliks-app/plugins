@@ -835,3 +835,8 @@ fn recorded_queries_rank_the_expected_recording() {
         mrr / cases.len() as f64
     );
 }
+
+#[test]
+fn listenbrainz_is_not_called_without_a_token() {
+    assert!(crate::lb_request(crate::Method::Get, "/1/x", None).is_none());
+}

@@ -20,8 +20,8 @@ the provider of the core namespace `musicbrainz` (`server/docs/spec/music.md` ru
 - Covers are the Cover Art Archive's `front-500` of the group and of the release. A merged id is
   answered under its new id: the record's `externalId` differs from the id asked.
 
-Settings: `baseUrl` (a mirror, on your network or not; MusicBrainz when empty) and the secret `listenbrainzToken`, sent to
-ListenBrainz when set. The host paces the provider at one request a second.
+Settings: `baseUrl` (a mirror, on your network or not; MusicBrainz when empty) and the secret `listenbrainzToken`, required by
+ListenBrainz (no token, no popularity). The host paces the provider at one request a second.
 
 ## Build and test
 

@@ -31,7 +31,7 @@ const USER_AGENT: &str = concat!(
 
 struct Live;
 
-/// The plugin's own settings: `baseUrl` (empty means MusicBrainz) and the optional `listenbrainzToken`.
+/// The plugin's own settings: `baseUrl` (empty means MusicBrainz) and the `listenbrainzToken` ListenBrainz needs.
 fn setting(key: &str) -> R<Option<String>> {
     let keys = [key.to_owned()];
     Ok(host::config_get(Some(&keys))
@@ -84,27 +84,31 @@ impl Http for Live {
     }
 
     fn lb(&self, path: &str, body: &Value) -> Option<Value> {
-        let req = lb_request(Method::Post, path)
+        let req = lb_request(Method::Post, path, token().as_deref())?
             .header("content-type", "application/json")
             .body(body.to_string());
         lb_send(req)
     }
 
     fn lb_get(&self, path: &str) -> Option<Value> {
-        lb_send(lb_request(Method::Get, path))
+        lb_send(lb_request(Method::Get, path, token().as_deref())?)
     }
 }
 
-fn lb_request(method: Method, path: &str) -> Request {
-    let mut req = Request::new(method, format!("{LISTENBRAINZ}{path}"))
-        .header("user-agent", USER_AGENT)
-        .header("accept", "application/json")
-        .timeout(Duration::from_secs(10))
-        .budget(&Budget::host());
-    if let Ok(Some(token)) = setting("listenbrainzToken") {
-        req = req.header("authorization", &format!("Token {token}"));
-    }
-    req
+fn token() -> Option<String> {
+    setting("listenbrainzToken").ok().flatten()
+}
+
+/// ListenBrainz refuses anonymous calls: none without a token.
+fn lb_request(method: Method, path: &str, token: Option<&str>) -> Option<Request> {
+    Some(
+        Request::new(method, format!("{LISTENBRAINZ}{path}"))
+            .header("user-agent", USER_AGENT)
+            .header("accept", "application/json")
+            .header("authorization", &format!("Token {}", token?))
+            .timeout(Duration::from_secs(10))
+            .budget(&Budget::host()),
+    )
 }
 
 fn lb_send(req: Request) -> Option<Value> {

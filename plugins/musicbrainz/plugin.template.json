@@ -116,7 +116,7 @@
       "musicbrainz.config.baseUrl": "Base URL",
       "musicbrainz.config.baseUrl_hint": "Leave empty for https://musicbrainz.org. A mirror on your own network works, and must allow one request a second.",
       "musicbrainz.config.listenbrainzToken": "ListenBrainz token",
-      "musicbrainz.config.listenbrainzToken_hint": "Optional. Create one at https://listenbrainz.org/settings/. It only raises ListenBrainz's rate limit for the popularity of albums and tracks; without it the calls are anonymous.",
+      "musicbrainz.config.listenbrainzToken_hint": "Needed for popular tracks and popularity. Create one at https://listenbrainz.org/settings/.",
       "musicbrainz.config.attribution": "Data from MusicBrainz (https://musicbrainz.org), covers from the Cover Art Archive (https://coverartarchive.org), popularity from ListenBrainz (https://listenbrainz.org)."
     },
     "fr": {
@@ -126,7 +126,7 @@
       "musicbrainz.config.baseUrl": "URL de base",
       "musicbrainz.config.baseUrl_hint": "Laissez vide pour https://musicbrainz.org. Un miroir de votre réseau convient, et doit accepter une requête par seconde.",
       "musicbrainz.config.listenbrainzToken": "Jeton ListenBrainz",
-      "musicbrainz.config.listenbrainzToken_hint": "Facultatif. À créer sur https://listenbrainz.org/settings/. Il relève seulement la limite de requêtes de ListenBrainz pour la popularité des albums et des titres; sans lui, les appels sont anonymes.",
+      "musicbrainz.config.listenbrainzToken_hint": "Nécessaire pour les titres populaires et la popularité. À créer sur https://listenbrainz.org/settings/.",
       "musicbrainz.config.attribution": "Données de MusicBrainz (https://musicbrainz.org), pochettes du Cover Art Archive (https://coverartarchive.org), popularité de ListenBrainz (https://listenbrainz.org)."
     },
     "de": {
