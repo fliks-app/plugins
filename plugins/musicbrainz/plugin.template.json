@@ -61,7 +61,8 @@
       "work": 2592000,
       "children": 2592000,
       "edition": 2592000,
-      "credits": 86400
+      "credits": 86400,
+      "person": 2592000
     },
     "imageHosts": [
       "coverartarchive.org",
