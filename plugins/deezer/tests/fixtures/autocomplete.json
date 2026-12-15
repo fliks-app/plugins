@@ -1,0 +1,171 @@
+{
+ "tracks": {
+  "data": [
+   {
+    "id": 1001,
+    "readable": true,
+    "title": "Sample Track1",
+    "title_short": "Sample Track1",
+    "link": "https://www.deezer.com/track/1001",
+    "duration": 355,
+    "rank": 863213,
+    "explicit_lyrics": false,
+    "explicit_content_lyrics": 0,
+    "explicit_content_cover": 2,
+    "artist": {
+     "id": 1002,
+     "name": "Sample Artist1",
+     "link": "https://www.deezer.com/artist/1002",
+     "picture_medium": "https://cdn-images.dzcdn.net/images/artist/00000000000000000000000000000001/250x250-000000-80-0-0.jpg",
+     "type": "artist"
+    },
+    "album": {
+     "id": 1003,
+     "title": "Sample Album1",
+     "cover_medium": "https://cdn-images.dzcdn.net/images/cover/00000000000000000000000000000002/250x250-000000-80-0-0.jpg",
+     "type": "album"
+    },
+    "type": "track"
+   },
+   {
+    "id": 1004,
+    "readable": true,
+    "title": "Sample Track2",
+    "title_short": "Sample Track2",
+    "link": "https://www.deezer.com/track/1004",
+    "duration": 207,
+    "rank": 745673,
+    "explicit_lyrics": false,
+    "explicit_content_lyrics": 0,
+    "explicit_content_cover": 2,
+    "artist": {
+     "id": 1005,
+     "name": "Sample Artist2",
+     "link": "https://www.deezer.com/artist/1005",
+     "picture_medium": "https://cdn-images.dzcdn.net/images/artist/00000000000000000000000000000003/250x250-000000-80-0-0.jpg",
+     "type": "artist"
+    },
+    "album": {
+     "id": 1006,
+     "title": "Sample Album2",
+     "cover_medium": "https://cdn-images.dzcdn.net/images/cover/00000000000000000000000000000004/250x250-000000-80-0-0.jpg",
+     "type": "album"
+    },
+    "type": "track"
+   },
+   {
+    "id": 1007,
+    "readable": false,
+    "title": "Sample Track3",
+    "title_short": "Sample Track3",
+    "link": "https://www.deezer.com/track/1007",
+    "duration": 153,
+    "rank": 514997,
+    "explicit_lyrics": false,
+    "explicit_content_lyrics": 0,
+    "explicit_content_cover": 2,
+    "artist": {
+     "id": 1008,
+     "name": "Sample Artist3",
+     "link": "https://www.deezer.com/artist/1008",
+     "picture_medium": "https://cdn-images.dzcdn.net/images/artist/00000000000000000000000000000005/250x250-000000-80-0-0.jpg",
+     "type": "artist"
+    },
+    "album": {
+     "id": 1009,
+     "title": "Sample Album3",
+     "cover_medium": "https://cdn-images.dzcdn.net/images/cover/00000000000000000000000000000005/250x250-000000-80-0-0.jpg",
+     "type": "album"
+    },
+    "type": "track"
+   }
+  ]
+ },
+ "albums": {
+  "data": [
+   {
+    "id": 1006,
+    "title": "Sample Album1",
+    "link": "https://www.deezer.com/album/1006",
+    "cover_medium": "https://cdn-images.dzcdn.net/images/cover/00000000000000000000000000000004/250x250-000000-80-0-0.jpg",
+    "genre_id": 152,
+    "nb_tracks": 1,
+    "record_type": "single",
+    "explicit_lyrics": false,
+    "artist": {
+     "id": 1005,
+     "name": "Sample Artist1",
+     "link": "https://www.deezer.com/artist/1005",
+     "picture_medium": "https://cdn-images.dzcdn.net/images/artist/00000000000000000000000000000003/250x250-000000-80-0-0.jpg",
+     "type": "artist"
+    },
+    "type": "album"
+   },
+   {
+    "id": 1010,
+    "title": "Sample Album2",
+    "link": "https://www.deezer.com/album/1010",
+    "cover_medium": null,
+    "genre_id": 152,
+    "nb_tracks": 13,
+    "record_type": "compile",
+    "explicit_lyrics": false,
+    "artist": {
+     "id": 1005,
+     "name": "Sample Artist2",
+     "link": "https://www.deezer.com/artist/1005",
+     "picture_medium": "https://cdn-images.dzcdn.net/images/artist/00000000000000000000000000000003/250x250-000000-80-0-0.jpg",
+     "type": "artist"
+    },
+    "type": "album"
+   },
+   {
+    "id": 1011,
+    "title": "Sample Album3",
+    "link": "https://www.deezer.com/album/1011",
+    "cover_medium": "https://cdn-images.dzcdn.net/images/cover/00000000000000000000000000000006/250x250-000000-80-0-0.jpg",
+    "genre_id": 132,
+    "nb_tracks": 19,
+    "record_type": "album",
+    "explicit_lyrics": false,
+    "artist": {
+     "id": 1012,
+     "name": "Sample Artist3",
+     "link": "https://www.deezer.com/artist/1012",
+     "picture_medium": "https://cdn-images.dzcdn.net/images/artist/00000000000000000000000000000007/250x250-000000-80-0-0.jpg",
+     "type": "artist"
+    },
+    "type": "album"
+   }
+  ]
+ },
+ "artists": {
+  "data": [
+   {
+    "id": 1013,
+    "name": "Sample Artist1",
+    "link": "https://www.deezer.com/artist/1013",
+    "picture_medium": "https://cdn-images.dzcdn.net/images/artist/00000000000000000000000000000008/250x250-000000-80-0-0.jpg",
+    "radio": true,
+    "type": "artist"
+   },
+   {
+    "id": 1014,
+    "name": "Sample Artist2",
+    "link": "https://www.deezer.com/artist/1014",
+    "picture_medium": "https://cdn-images.dzcdn.net/images/artist/00000000000000000000000000000009/250x250-000000-80-0-0.jpg",
+    "radio": true,
+    "type": "artist"
+   },
+   {
+    "id": 1015,
+    "name": "Sample Artist3",
+    "link": "https://www.deezer.com/artist/1015",
+    "picture_medium": "https://cdn-images.dzcdn.net/images/artist/0000000000000000000000000000000a/250x250-000000-80-0-0.jpg",
+    "radio": true,
+    "type": "artist"
+   }
+  ]
+ },
+ "total": 3
+}
