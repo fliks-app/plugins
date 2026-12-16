@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/fliks-app/plugins/compare/lrclib-v1.0.0...lrclib-v1.0.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **lrclib:** search when the exact lookup misses ([#313](https://github.com/fliks-app/plugins/issues/313)) ([8a044a5](https://github.com/fliks-app/plugins/commit/8a044a5b94fa5c084e90fc39d3c631c4321756fc))
+
 ## [1.0.0](https://github.com/fliks-app/plugins/compare/lrclib-v0.2.1...lrclib-v1.0.0) (2026-11-19)
 
 
