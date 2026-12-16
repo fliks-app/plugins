@@ -202,6 +202,17 @@
         }
       ]
     },
+    "plugins/listenbrainz": {
+      "release-type": "rust",
+      "component": "listenbrainz",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='fk-plugin-listenbrainz')].version"
+        }
+      ]
+    },
     "plugins/trakt": {
       "release-type": "rust",
       "component": "trakt",

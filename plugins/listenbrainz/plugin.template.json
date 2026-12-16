@@ -1,0 +1,108 @@
+{
+  "id": "fliks.listenbrainz",
+  "pluginApi": 3,
+  "name": "ListenBrainz",
+  "fliks": ">=7.7.0 <8.0.0",
+  "author": "Fliks",
+  "description": "Popular tracks, track popularity and trending music from ListenBrainz. Needs a ListenBrainz token.",
+  "license": "AGPL-3.0-or-later",
+  "homepage": "https://listenbrainz.org",
+  "logo": "logo.svg",
+  "kind": "process",
+  "runtime": "wasm",
+  "memoryMb": 64,
+  "database": {
+    "schema": false,
+    "coreRefs": []
+  },
+  "scopes": [],
+  "ingestRoots": [],
+  "routes": [],
+  "provider": {
+    "namespaces": [
+      {
+        "name": "fliks.listenbrainz:listenbrainz",
+        "label": "ListenBrainz",
+        "idPattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
+    ],
+    "kinds": {
+      "album": [
+        "topTracks",
+        "trackPopularity",
+        "trending"
+      ]
+    },
+    "limits": {
+      "ratePerSec": 2,
+      "burst": 2
+    },
+    "requestTimeoutMs": 15000,
+    "imageHosts": [
+      "coverartarchive.org"
+    ]
+  },
+  "ui": {
+    "contributions": [
+      {
+        "id": "fliks-listenbrainz.settings.general",
+        "slot": "settings.page",
+        "weight": 100,
+        "labelKey": "listenbrainz.config.title",
+        "action": {
+          "kind": "route",
+          "path": "/admin/settings/plugins/fliks.listenbrainz/general"
+        }
+      }
+    ],
+    "configPages": [
+      {
+        "id": "general",
+        "labelKey": "listenbrainz.config.title",
+        "subtitleKey": "listenbrainz.config.subtitle",
+        "fields": [
+          {
+            "key": "listenbrainzToken",
+            "type": "text",
+            "labelKey": "listenbrainz.config.token",
+            "hint": "listenbrainz.config.token_hint",
+            "secret": true
+          },
+          {
+            "kind": "caption",
+            "textKey": "listenbrainz.config.attribution"
+          }
+        ]
+      }
+    ]
+  },
+  "i18n": {
+    "en": {
+      "listenbrainz.config.title": "ListenBrainz",
+      "listenbrainz.config.subtitle": "Popular tracks and trending music from ListenBrainz.",
+      "listenbrainz.config.token": "Token",
+      "listenbrainz.config.token_hint": "Needed for popular tracks. Create one at https://listenbrainz.org/settings/.",
+      "listenbrainz.config.attribution": "Data from ListenBrainz (https://listenbrainz.org), covers from the Cover Art Archive (https://coverartarchive.org)."
+    },
+    "fr": {
+      "listenbrainz.description": "Titres populaires, popularité des titres et tendances musicales depuis ListenBrainz. Nécessite un jeton ListenBrainz.",
+      "listenbrainz.config.title": "ListenBrainz",
+      "listenbrainz.config.subtitle": "Titres populaires et tendances musicales de ListenBrainz.",
+      "listenbrainz.config.token": "Jeton",
+      "listenbrainz.config.token_hint": "Nécessaire pour les titres populaires. À créer sur https://listenbrainz.org/settings/.",
+      "listenbrainz.config.attribution": "Données de ListenBrainz (https://listenbrainz.org), pochettes du Cover Art Archive (https://coverartarchive.org)."
+    },
+    "de": {
+      "listenbrainz.description": "Beliebte Titel, Beliebtheit von Titeln und Musiktrends von ListenBrainz. Erfordert ein ListenBrainz-Token."
+    },
+    "es": {
+      "listenbrainz.description": "Canciones populares, popularidad de canciones y tendencias musicales de ListenBrainz. Requiere un token de ListenBrainz."
+    },
+    "it": {
+      "listenbrainz.description": "Brani popolari, popolarità dei brani e tendenze musicali da ListenBrainz. Richiede un token ListenBrainz."
+    },
+    "pt": {
+      "listenbrainz.description": "Faixas populares, popularidade das faixas e tendências musicais do ListenBrainz. Requer um token do ListenBrainz."
+    }
+  }
+}
