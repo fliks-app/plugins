@@ -4,8 +4,7 @@ Album, release and artist metadata from [MusicBrainz](https://musicbrainz.org) f
 the provider of the core namespace `musicbrainz` (`server/docs/spec/music.md` rules 18 to 24).
 
 - `search` takes free text, a MusicBrainz id or a musicbrainz.org URL, the artist as `author` or
-  `author_id`, and re-ranks by exact title, primary type (album, EP, single), release count and, when
-  ListenBrainz answers, popularity.
+  `author_id`, and re-ranks by exact title, primary type (album, EP, single), release count.
 - `artistSearch` and `recordingSearch` answer the `artist` and `recording` targets of an album search
   (`search` with `extra.target`): artists with their type and country, recordings with the release
   group they are listed under (an official plain album first, one entry per title and artist).
@@ -14,14 +13,12 @@ the provider of the core namespace `musicbrainz` (`server/docs/spec/music.md` ru
 - `person` is an artist, `credits` its discography (`{albums}`), `findBy` resolves a Spotify or Deezer
   album id (through the URL relations), an ISRC and a barcode (UPC or EAN).
 - `work` carries the group's `genres`, most voted first; the annotation (editor notes) is not an
-  overview. `edition` carries each track's ListenBrainz `popularity`, from one batch call per release.
-- `lists` answers `trending` with `target` = `album` (the default), `artist` or `recording`: the week's
-  most listened of the ListenBrainz sitewide statistics, 30 each, recordings with their release group.
+  overview. `person` carries the artist's Deezer and Spotify ids as `externalIds`, from its url relations.
 - Covers are the Cover Art Archive's `front-500` of the group and of the release. A merged id is
   answered under its new id: the record's `externalId` differs from the id asked.
 
-Settings: `baseUrl` (a mirror, on your network or not; MusicBrainz when empty) and the secret `listenbrainzToken`, sent to
-ListenBrainz when set. The host paces the provider at one request a second.
+Setting: `baseUrl` (a mirror, on your network or not; MusicBrainz when empty). The host paces the provider at one
+request a second. Popular tracks, track popularity and trending come from `fliks.listenbrainz`.
 
 ## Build and test
 

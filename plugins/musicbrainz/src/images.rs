@@ -64,12 +64,6 @@ mod tests {
             fn caa(&self, _: &str) -> R<Value> {
                 unreachable!()
             }
-            fn lb(&self, _: &str, _: &Value) -> Option<Value> {
-                None
-            }
-            fn lb_get(&self, _: &str) -> Option<Value> {
-                None
-            }
         }
         assert!(matches!(
             images(&No, "x", &ImageScope::Person),

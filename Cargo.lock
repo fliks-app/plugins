@@ -1369,6 +1369,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fk-plugin-listenbrainz"
+version = "0.1.0"
+dependencies = [
+ "fliks-plugin-sdk",
+ "fliks-plugin-sdk-provider",
+ "provider-common",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "fk-plugin-lrclib"
 version = "1.0.0"
 dependencies = [
@@ -1523,8 +1534,8 @@ dependencies = [
 
 [[package]]
 name = "fliks-engine-core"
-version = "1.49.2"
-source = "git+https://github.com/fliks-app/engine?tag=v1.49.2#4ff21deea73997eec7a5189ea111cb1064b14903"
+version = "1.52.1"
+source = "git+https://github.com/fliks-app/engine?tag=v1.52.1#741b8644abb85ca019a6deb81681237bac479814"
 dependencies = [
  "dolby_vision",
  "serde",
@@ -1536,7 +1547,7 @@ dependencies = [
 [[package]]
 name = "fliks-plugin-manifest"
 version = "7.6.0"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.6.0#2590bdee3be2f1c0db982199a65706c398c4405f"
+source = "git+https://github.com/fliks-app/fliks?rev=433615ba89979b8ebd3fdaaec8a30b7311eedd4d#433615ba89979b8ebd3fdaaec8a30b7311eedd4d"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek 3.0.0",
@@ -1553,7 +1564,7 @@ dependencies = [
 [[package]]
 name = "fliks-plugin-route"
 version = "0.1.0"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.6.0#2590bdee3be2f1c0db982199a65706c398c4405f"
+source = "git+https://github.com/fliks-app/fliks?rev=433615ba89979b8ebd3fdaaec8a30b7311eedd4d#433615ba89979b8ebd3fdaaec8a30b7311eedd4d"
 dependencies = [
  "fancy-regex",
 ]
@@ -1561,7 +1572,7 @@ dependencies = [
 [[package]]
 name = "fliks-plugin-sdk"
 version = "0.1.0"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.6.0#2590bdee3be2f1c0db982199a65706c398c4405f"
+source = "git+https://github.com/fliks-app/fliks?rev=433615ba89979b8ebd3fdaaec8a30b7311eedd4d#433615ba89979b8ebd3fdaaec8a30b7311eedd4d"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1577,7 +1588,7 @@ dependencies = [
  "tokio-rustls",
  "tower",
  "wasip2",
- "wit-bindgen 0.64.0",
+ "wit-bindgen 0.64.1",
  "wit-parser 0.264.0",
  "wstd",
 ]
@@ -1585,19 +1596,19 @@ dependencies = [
 [[package]]
 name = "fliks-plugin-sdk-provider"
 version = "0.1.0"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.6.0#2590bdee3be2f1c0db982199a65706c398c4405f"
+source = "git+https://github.com/fliks-app/fliks?rev=433615ba89979b8ebd3fdaaec8a30b7311eedd4d#433615ba89979b8ebd3fdaaec8a30b7311eedd4d"
 dependencies = [
  "fliks-plugin-sdk",
  "serde",
  "serde_json",
  "wasip2",
- "wit-bindgen 0.64.0",
+ "wit-bindgen 0.64.1",
 ]
 
 [[package]]
 name = "fliks-server"
 version = "7.6.0"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.6.0#2590bdee3be2f1c0db982199a65706c398c4405f"
+source = "git+https://github.com/fliks-app/fliks?rev=433615ba89979b8ebd3fdaaec8a30b7311eedd4d#433615ba89979b8ebd3fdaaec8a30b7311eedd4d"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1675,7 +1686,7 @@ dependencies = [
 [[package]]
 name = "fliks_domain"
 version = "7.6.0"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.6.0#2590bdee3be2f1c0db982199a65706c398c4405f"
+source = "git+https://github.com/fliks-app/fliks?rev=433615ba89979b8ebd3fdaaec8a30b7311eedd4d#433615ba89979b8ebd3fdaaec8a30b7311eedd4d"
 dependencies = [
  "chrono",
  "encoding_rs",
@@ -2306,9 +2317,9 @@ dependencies = [
 
 [[package]]
 name = "if-addrs"
-version = "0.15.0"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -2506,7 +2517,7 @@ dependencies = [
 [[package]]
 name = "kepub"
 version = "7.6.0"
-source = "git+https://github.com/fliks-app/fliks?tag=v7.6.0#2590bdee3be2f1c0db982199a65706c398c4405f"
+source = "git+https://github.com/fliks-app/fliks?rev=433615ba89979b8ebd3fdaaec8a30b7311eedd4d#433615ba89979b8ebd3fdaaec8a30b7311eedd4d"
 dependencies = [
  "encoding_rs",
  "percent-encoding",
@@ -5487,9 +5498,9 @@ dependencies = [
 
 [[package]]
 name = "wit-bindgen"
-version = "0.64.0"
+version = "0.64.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d21697886cf446ab875ae73f86177a988995a70b3b64f630564bcfb5a332f8e1"
+checksum = "6e39ee55f27363e394170791f507cfad3e6168c0ac7bd14a243c08f410855b46"
 dependencies = [
  "bitflags",
  "wit-bindgen-rust-macro",
@@ -5497,9 +5508,9 @@ dependencies = [
 
 [[package]]
 name = "wit-bindgen-core"
-version = "0.64.0"
+version = "0.64.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c6867b6847414aa0a615dde361dacb9b575ea1feff3934e90a9c55b363a36d1"
+checksum = "f47b523ab185873fcbfdad6782663bbf88288a54629c54b98e469d47e8b5e72a"
 dependencies = [
  "anyhow",
  "heck",
@@ -5508,9 +5519,9 @@ dependencies = [
 
 [[package]]
 name = "wit-bindgen-rust"
-version = "0.64.0"
+version = "0.64.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94333f13cee499930e21d577ba3c7b8b223358481c33f287ff28733c30ce8037"
+checksum = "060be78dcf606c34c6bdd867382a5684d9b5a1b1d458ec4e2f6681b7fafd0eb9"
 dependencies = [
  "anyhow",
  "heck",
@@ -5524,9 +5535,9 @@ dependencies = [
 
 [[package]]
 name = "wit-bindgen-rust-macro"
-version = "0.64.0"
+version = "0.64.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0abcc527a511256e40d3f998e3cebd0bf545f155851eb8a8e0ba63d8659573eb"
+checksum = "cc90abd5838a3af8dadb5555ab4cf5cc779668f7933663f8a0426e60825e839e"
 dependencies = [
  "anyhow",
  "macro-string",

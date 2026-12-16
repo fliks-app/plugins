@@ -1,14 +1,14 @@
 [workspace]
 resolver = "3"
-members = ["plugins/download", "plugins/notify", "plugins/openlibrary", "plugins/tmdb", "plugins/bnf", "plugins/googlebooks", "plugins/tvdb", "plugins/audible", "plugins/audnexus", "xtask", "crates/provider-common", "crates/direct-source", "plugins/gutenberg", "plugins/librivox", "plugins/metron", "plugins/comicvine", "plugins/thexem", "plugins/musicbrainz", "plugins/fanarttv", "plugins/music-lists", "plugins/lrclib", "crates/watched-sync", "plugins/trakt", "plugins/simkl", "plugins/mdblist", "plugins/bookinfo", "plugins/podcasts"]
+members = ["plugins/download", "plugins/notify", "plugins/openlibrary", "plugins/tmdb", "plugins/bnf", "plugins/googlebooks", "plugins/tvdb", "plugins/audible", "plugins/audnexus", "xtask", "crates/provider-common", "crates/direct-source", "plugins/gutenberg", "plugins/librivox", "plugins/metron", "plugins/comicvine", "plugins/thexem", "plugins/musicbrainz", "plugins/fanarttv", "plugins/music-lists", "plugins/lrclib", "plugins/listenbrainz", "crates/watched-sync", "plugins/trakt", "plugins/simkl", "plugins/mdblist", "plugins/bookinfo", "plugins/podcasts"]
 
 # One core tag of fliks-app/fliks for every plugin; raising it rebuilds them all.
 [workspace.dependencies]
-fliks-plugin-sdk = { git = "https://github.com/fliks-app/fliks", tag = "v7.6.0" }
-fliks-plugin-sdk-provider = { git = "https://github.com/fliks-app/fliks", tag = "v7.6.0" }
-fliks-plugin-manifest = { git = "https://github.com/fliks-app/fliks", tag = "v7.6.0" }
-fliks_domain = { git = "https://github.com/fliks-app/fliks", tag = "v7.6.0" }
-fliks-plugin-route = { git = "https://github.com/fliks-app/fliks", tag = "v7.6.0" }
+fliks-plugin-sdk = { git = "https://github.com/fliks-app/fliks", rev = "433615ba89979b8ebd3fdaaec8a30b7311eedd4d" }
+fliks-plugin-sdk-provider = { git = "https://github.com/fliks-app/fliks", rev = "433615ba89979b8ebd3fdaaec8a30b7311eedd4d" }
+fliks-plugin-manifest = { git = "https://github.com/fliks-app/fliks", rev = "433615ba89979b8ebd3fdaaec8a30b7311eedd4d" }
+fliks_domain = { git = "https://github.com/fliks-app/fliks", rev = "433615ba89979b8ebd3fdaaec8a30b7311eedd4d" }
+fliks-plugin-route = { git = "https://github.com/fliks-app/fliks", rev = "433615ba89979b8ebd3fdaaec8a30b7311eedd4d" }
 
 [profile.release]
 opt-level = "z"

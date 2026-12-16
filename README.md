@@ -22,6 +22,7 @@ from the plugin catalogue in **Settings → Advanced → Plugins**.
 | [`plugins/musicbrainz`](plugins/musicbrainz/README.md) | `fliks.musicbrainz`: album, release and artist metadata from MusicBrainz | AGPL-3.0-or-later |
 | [`plugins/fanarttv`](plugins/fanarttv/README.md) | `fliks.fanarttv`: artist images and album covers from Fanart.tv | AGPL-3.0-or-later |
 | [`plugins/music-lists`](plugins/music-lists/README.md) | `fliks.musiclists`: follow the albums and tracks of ListenBrainz, Last.fm, Spotify, Deezer and MusicBrainz lists | AGPL-3.0-or-later |
+| [`plugins/listenbrainz`](plugins/listenbrainz/README.md) | `fliks.listenbrainz`: popular tracks, track popularity and trending music from ListenBrainz (your own token) | AGPL-3.0-or-later |
 | [`plugins/lrclib`](plugins/lrclib/README.md) | `fliks.lrclib`: synced and plain lyrics from LRCLIB | AGPL-3.0-or-later |
 | [`plugins/trakt`](plugins/trakt/README.md) | `fliks.trakt`: two-way sync of watched state with Trakt | AGPL-3.0-or-later |
 | [`plugins/simkl`](plugins/simkl/README.md) | `fliks.simkl`: two-way sync of watched state with Simkl | AGPL-3.0-or-later |
