@@ -148,7 +148,7 @@ fn genres(g: &Value) -> Vec<String> {
 }
 
 /// A release group: a search hit, a work record or a discography entry.
-pub fn album(g: &Value, popularity: Option<f64>) -> Option<Value> {
+pub fn album(g: &Value) -> Option<Value> {
     let id = s(g, "id").and_then(uuid)?;
     let secondary: Vec<String> = list(g, "secondary-types")
         .iter()
@@ -169,7 +169,6 @@ pub fn album(g: &Value, popularity: Option<f64>) -> Option<Value> {
         "sourceUrl": url_of("release-group", &id),
         "artists": credits(g.get("artist-credit").unwrap_or(&Value::Null)),
         "releaseCount": releases,
-        "popularity": popularity,
         "mediaType": "album",
     })))
 }
@@ -225,7 +224,7 @@ pub fn recording_hit(r: &Value) -> Option<Value> {
         "title": s(r, "title")?,
         "durationMs": r.get("length").and_then(Value::as_u64).filter(|l| *l > 0),
         "artists": credits(r.get("artist-credit").unwrap_or(&Value::Null)),
-        "album": album(&g, None)?,
+        "album": album(&g)?,
         "release": release_ref(rel),
     })))
 }
@@ -463,6 +462,31 @@ pub fn edition(r: &Value) -> Option<Value> {
     Some(Value::Object(head))
 }
 
+/// The artist's Deezer and Spotify ids, from its url relations.
+fn external_ids(a: &Value) -> Vec<Value> {
+    let mut out: Vec<Value> = vec![];
+    for r in list(a, "relations") {
+        let url = r
+            .pointer("/url/resource")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let found = [
+            ("deezer", "deezer.com/", "/artist/"),
+            ("spotify", "open.spotify.com/", "/artist/"),
+        ]
+        .iter()
+        .find(|(_, host, _)| url.contains(host))
+        .and_then(|(p, _, key)| {
+            let id = url.split_once(key)?.1.split(['?', '/', '#']).next()?;
+            (!id.is_empty()).then(|| json!({"provider": p, "value": id}))
+        });
+        if let Some(f) = found.filter(|f| !out.iter().any(|o| o["provider"] == f["provider"])) {
+            out.push(f);
+        }
+    }
+    out
+}
+
 /// An artist (rule 22); `id` is the canonical id, which differs from the one asked after a merge.
 pub fn person(a: &Value) -> Value {
     let span = a.get("life-span").unwrap_or(&Value::Null);
@@ -478,56 +502,6 @@ pub fn person(a: &Value) -> Value {
         "deathday": s(span, "end").filter(|_| ended),
         "placeOfBirth": area.and_then(|a| s(a, "name")),
         "biography": s(a, "annotation"),
+        "externalIds": Some(external_ids(a)).filter(|e| !e.is_empty()),
     }))
-}
-
-fn listened_artists(r: &Value) -> Vec<Value> {
-    let ids = list(r, "artist_mbids");
-    match s(r, "artist_name") {
-        Some(name) => vec![compact(
-            json!({ "name": name, "id": ids.first().and_then(Value::as_str).and_then(uuid) }),
-        )],
-        None => vec![],
-    }
-}
-
-/// A ListenBrainz sitewide release group as an album record.
-pub fn trending_album(r: &Value) -> Option<Value> {
-    let id = s(r, "release_group_mbid").and_then(uuid)?;
-    Some(compact(json!({
-        "externalId": id,
-        "title": s(r, "release_group_name")?,
-        "posterUrl": cover_of_group(&id),
-        "sourceUrl": url_of("release-group", &id),
-        "artists": listened_artists(r),
-        "popularity": r.get("listen_count"),
-        "mediaType": "album",
-    })))
-}
-
-/// A ListenBrainz sitewide artist as an artist hit.
-pub fn trending_artist(r: &Value) -> Option<Value> {
-    Some(json!({ "externalId": s(r, "artist_mbid").and_then(uuid)?, "name": s(r, "artist_name")? }))
-}
-
-/// A ListenBrainz sitewide recording, with its release group from the recording metadata `meta`.
-pub fn trending_recording(r: &Value, meta: &Value) -> Option<Value> {
-    let rel = &meta["release"];
-    let group = s(rel, "release_group_mbid").and_then(uuid)?;
-    let artists = listened_artists(r);
-    Some(compact(json!({
-        "externalId": s(r, "recording_mbid").and_then(uuid)?,
-        "title": s(r, "track_name")?,
-        "durationMs": meta["recording"]["length"].as_u64().filter(|l| *l > 0),
-        "artists": artists,
-        "album": compact(json!({
-            "externalId": group,
-            "title": s(rel, "name")?,
-            "firstReleaseDate": rel["year"].as_u64().map(|y| y.to_string()),
-            "posterUrl": cover_of_group(&group),
-            "sourceUrl": url_of("release-group", &group),
-            "artists": artists,
-            "mediaType": "album",
-        })),
-    })))
 }

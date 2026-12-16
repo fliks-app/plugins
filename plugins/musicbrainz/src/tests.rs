@@ -20,12 +20,8 @@ fn fx(name: &str) -> Value {
 struct Fake {
     /// Every `query` text asked of MusicBrainz.
     queries: RefCell<Vec<String>>,
-    popularity: Option<Value>,
     /// The answer of a text search, in place of the default fixture.
     search: Option<Value>,
-    top: Option<Value>,
-    /// The answer of a recording metadata lookup.
-    meta: Option<Value>,
     /// The `(recording, offset)` of every release browse.
     browses: RefCell<Vec<(String, String)>>,
 }
@@ -117,17 +113,6 @@ impl Http for Fake {
             _ => return Err(ProviderError::NotFound),
         })
     }
-
-    fn lb(&self, _path: &str, _body: &Value) -> Option<Value> {
-        self.popularity.clone()
-    }
-
-    fn lb_get(&self, path: &str) -> Option<Value> {
-        if path.starts_with("/1/metadata/recording/") {
-            return self.meta.clone();
-        }
-        self.top.clone()
-    }
 }
 
 fn ids(v: &[Value]) -> Vec<&str> {
@@ -199,47 +184,18 @@ fn author_id_wins_over_the_author_name() {
 }
 
 #[test]
-fn listenbrainz_popularity_is_reported_not_ranked() {
-    let pop = |n: f64| {
-        Some(json!([
-            {"release_group_mbid": "33333333-3333-4333-8333-333333333333", "total_listen_count": n},
-            {"release_group_mbid": "22222222-2222-4222-8222-222222222222", "total_listen_count": 1.0},
-        ]))
-    };
-    let run = |n| {
-        let h = Fake {
-            popularity: pop(n),
-            ..Fake::default()
-        };
-        search(&h, "Placeholder Album", None, None, None, None, 1).unwrap()
-    };
-    let (a, b) = (run(9_000_000.0), run(0.0));
-    assert_eq!(ids(&a), ids(&b));
-    assert_eq!(a[1]["popularity"], 9_000_000.0);
-    assert_eq!(b[1]["popularity"], 0.0);
-}
-
-#[test]
 fn a_pool_ranks_the_same_on_every_page() {
     let g = |i: usize| json!({"id": format!("{i:08x}-0000-4000-8000-000000000000"), "title": "Same", "score": 100});
     let pool: Vec<Value> = (0..60).rev().map(g).collect();
-    let page = |skip, n: f64| {
-        let h = Fake {
-            popularity: Some(json!([
-                {"release_group_mbid": format!("{:08x}-0000-4000-8000-000000000000", 59), "total_listen_count": n},
-            ])),
-            ..Fake::default()
-        };
-        hits(&pool, "same", skip, &h)
-    };
-    let first: Vec<Value> = page(0, 0.0).into_iter().chain(page(25, 0.0)).collect();
-    let again: Vec<Value> = page(0, 1e9).into_iter().chain(page(25, 1e9)).collect();
-    let order = |v: &[Value]| {
-        v.iter()
-            .map(|a| a["externalId"].clone())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(order(&first), order(&again));
+    let first: Vec<Value> = hits(&pool, "same", 0)
+        .into_iter()
+        .chain(hits(&pool, "same", 25))
+        .collect();
+    let ids: Vec<&str> = first
+        .iter()
+        .map(|a| a["externalId"].as_str().unwrap())
+        .collect();
+    assert!(ids.windows(2).all(|w| w[0] < w[1]), "ties break on the id");
     assert_eq!(first.len(), 50);
     assert_eq!(
         first[0]["externalId"],
@@ -337,21 +293,6 @@ fn work_maps_the_group() {
 }
 
 #[test]
-fn track_popularity_comes_from_one_recording_batch() {
-    let h = Fake {
-        popularity: Some(json!([
-            {"recording_mbid": "77777777-7777-4777-8777-777777777777", "total_listen_count": 1234.0},
-        ])),
-        ..Fake::default()
-    };
-    let t = edition(&h, RELEASE).unwrap()["tracks"].clone();
-    assert_eq!(t[0]["popularity"], 1234.0);
-    assert!(t[1].get("popularity").is_none());
-    let none = edition(&Fake::default(), RELEASE).unwrap();
-    assert!(none["tracks"][0].get("popularity").is_none());
-}
-
-#[test]
 fn children_are_the_releases() {
     let c = children(&Fake::default(), GROUP).unwrap();
     assert_eq!(c.len(), 3);
@@ -443,51 +384,19 @@ fn the_person_is_the_artist() {
     assert_eq!(p["placeOfBirth"], "Example City");
     assert_eq!(p["biography"], "A placeholder biography.");
     assert_eq!(p["disambiguation"], "placeholder");
+    assert_eq!(
+        p["externalIds"],
+        json!([
+            {"provider": "deezer", "value": "27"},
+            {"provider": "spotify", "value": "0placeholder"},
+        ])
+    );
 }
 
 #[test]
 fn credits_are_the_discography_without_broken_entries() {
     let c = credits(&Fake::default(), ARTIST).unwrap();
     assert_eq!(ids(c["albums"].as_array().unwrap()), [GROUP]);
-}
-
-#[test]
-fn top_recordings_match_groups_by_title_and_search_the_misses_once() {
-    let h = Fake {
-        top: Some(fx("top_recordings.json")),
-        ..Fake::default()
-    };
-    let c = credits(&h, ARTIST).unwrap();
-    let top = c["topRecordings"].as_array().unwrap();
-    // The repeated title and the record without a UUID are dropped.
-    assert_eq!(top.len(), 3);
-    assert_eq!(top[0]["albumExternalId"], GROUP);
-    assert_eq!(
-        (top[0]["durationMs"].clone(), top[0]["listenCount"].clone()),
-        (json!(183000), json!(900))
-    );
-    assert_eq!(
-        top[0]["coverUrl"],
-        format!("https://coverartarchive.org/release/{RELEASE}/front-250")
-    );
-    assert_eq!(
-        top[1]["albumExternalId"],
-        "66666666-6666-4666-8666-666666666666"
-    );
-    assert_eq!(top[2]["albumTitle"], "Unknown Album");
-    assert!(top[2].get("albumExternalId").is_none());
-    assert_eq!(
-        h.queries(),
-        ["reid:(55555555-5555-4555-8555-555555555555)"],
-        "the one unmatched release is searched, once"
-    );
-}
-
-#[test]
-fn credits_without_listenbrainz_still_return_the_albums() {
-    let c = credits(&Fake::default(), ARTIST).unwrap();
-    assert!(c.get("topRecordings").is_none());
-    assert_eq!(c["albums"].as_array().unwrap().len(), 1);
 }
 
 #[test]
@@ -691,59 +600,6 @@ fn text_searches_rank_a_pool_of_a_hundred_and_page_through_it() {
             .unwrap()
             .is_empty()
     );
-}
-
-#[test]
-fn a_title_shared_by_an_album_and_its_single_matches_the_album() {
-    let albums = [
-        json!({"title": "Thriller", "externalId": "single", "primaryType": "single", "secondaryTypes": []}),
-        json!({"title": "Thriller", "externalId": "live", "primaryType": "album", "secondaryTypes": ["live"]}),
-        json!({"title": "Thriller", "externalId": "studio", "primaryType": "album", "secondaryTypes": []}),
-    ];
-    assert_eq!(groups_by_title(&albums)["thriller"], "studio");
-}
-
-#[test]
-fn trending_recordings_carry_their_release_group_and_skip_the_unknown() {
-    let rec = "6f33dc05-cdc0-4a2f-8039-e8fed082eec6";
-    let h = Fake {
-        top: Some(json!({"payload": {"recordings": [
-            {"recording_mbid": rec, "track_name": "Swim", "artist_name": "Band", "artist_mbids": [ARTIST]},
-            {"recording_mbid": RELEASE, "track_name": "No metadata", "artist_name": "Band"},
-        ]}})),
-        meta: Some(json!({rec: {
-            "recording": {"length": 159007},
-            "release": {"release_group_mbid": GROUP, "name": "Album", "year": 2026},
-        }})),
-        ..Default::default()
-    };
-    let hits = trending(&h, "recording").unwrap();
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0]["album"]["externalId"], GROUP);
-    assert_eq!(hits[0]["album"]["firstReleaseDate"], "2026");
-    assert_eq!(hits[0]["durationMs"], 159007);
-    assert_eq!(hits[0]["artists"][0]["id"], ARTIST);
-}
-
-#[test]
-fn trending_albums_and_artists_map_the_sitewide_rows() {
-    let h = Fake {
-        top: Some(json!({"payload": {
-            "release_groups": [{"release_group_mbid": GROUP, "release_group_name": "Album", "artist_name": "Band", "listen_count": 12}],
-            "artists": [{"artist_mbid": ARTIST, "artist_name": "Band"}],
-        }})),
-        ..Default::default()
-    };
-    let albums = trending(&h, "album").unwrap();
-    assert_eq!(
-        (
-            albums[0]["externalId"].clone(),
-            albums[0]["popularity"].clone()
-        ),
-        (json!(GROUP), json!(12))
-    );
-    assert_eq!(trending(&h, "artist").unwrap()[0]["name"], "Band");
-    assert!(trending(&Fake::default(), "album").is_err());
 }
 
 #[test]

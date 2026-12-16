@@ -1,7 +1,7 @@
 //! The MusicBrainz lookups over an injected transport, so recorded bodies can stand in for the network.
 use crate::map::{self, Target};
 use fliks_plugin_sdk_provider::ProviderError;
-use provider_common::http::{json_reply, upstream};
+use provider_common::http::json_reply;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -14,9 +14,6 @@ const MAX_GROUP_PAGES: u32 = 20;
 const HITS: u32 = 25;
 /// The candidates a text search ranks: Lucene's own order buries exact titles under repeated words.
 const POOL: u32 = 100;
-/// ListenBrainz answers at most 100 recordings a call.
-const RECORDINGS_PER_CALL: usize = 100;
-const TOP_RECORDINGS: usize = 10;
 const EDITION_INC: &str = "recordings+release-groups+artist-credits+media+labels+isrcs+recording-level-rels+work-rels+work-level-rels+artist-rels";
 
 pub trait Http {
@@ -24,10 +21,6 @@ pub trait Http {
     fn mb(&self, path: &str, query: &[(&str, String)]) -> R<Value>;
     /// A GET of the Cover Art Archive's JSON index, the answer as JSON.
     fn caa(&self, path: &str) -> R<Value>;
-    /// A POST of ListenBrainz; none when it refuses, is unreachable or answers nothing usable.
-    fn lb(&self, path: &str, body: &Value) -> Option<Value>;
-    /// A GET of ListenBrainz, under the same rules as `lb`.
-    fn lb_get(&self, path: &str) -> Option<Value>;
 }
 
 /// A MusicBrainz answer as the provider reports it; 503 is its rate limit.
@@ -55,23 +48,6 @@ fn q(pairs: &[(&'static str, &str)]) -> Vec<(&'static str, String)> {
     pairs.iter().map(|(k, v)| (*k, (*v).to_owned())).collect()
 }
 
-/// ListenBrainz listen counts of release groups, by id; empty when it gives none.
-fn popularity(h: &impl Http, ids: &[String]) -> HashMap<String, f64> {
-    if ids.is_empty() {
-        return HashMap::new();
-    }
-    let body = json!({ "release_group_mbids": ids });
-    let Some(Value::Array(rows)) = h.lb("/1/popularity/release-group", &body) else {
-        return HashMap::new();
-    };
-    rows.iter()
-        .filter_map(|r| {
-            let id = r["release_group_mbid"].as_str()?;
-            Some((id.to_lowercase(), r["total_listen_count"].as_f64()?))
-        })
-        .collect()
-}
-
 fn group(h: &impl Http, id: &str) -> R<Value> {
     h.mb(
         &format!("/release-group/{}", id_of(id)?),
@@ -90,19 +66,16 @@ fn page_of(ranked: Vec<Value>, skip: usize) -> Vec<Value> {
 }
 
 /// The page of `groups` after `skip`, ranked on the response alone so pages of one pool agree.
-/// ListenBrainz popularity is only reported on the returned hits.
-pub(crate) fn hits(groups: &[Value], text: &str, skip: usize, h: &impl Http) -> Vec<Value> {
+pub(crate) fn hits(groups: &[Value], text: &str, skip: usize) -> Vec<Value> {
     let mut ranked: Vec<(f64, String, &Value)> = groups
         .iter()
-        .filter(|g| map::album(g, None).is_some())
+        .filter(|g| map::album(g).is_some())
         .filter_map(|g| Some((map::score(g, text), map::uuid(g["id"].as_str()?)?, g)))
         .collect();
     ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     let page: Vec<_> = ranked.into_iter().skip(skip).take(HITS as usize).collect();
-    let ids: Vec<String> = page.iter().map(|(_, id, _)| id.clone()).collect();
-    let pop = popularity(h, &ids);
     page.into_iter()
-        .filter_map(|(_, id, g)| map::album(g, pop.get(&id).copied()))
+        .filter_map(|(_, _, g)| map::album(g))
         .collect()
 }
 
@@ -116,7 +89,7 @@ fn artist_groups(h: &impl Http, id: &str, page: u32) -> R<Vec<Value>> {
             ("offset", ((page.max(1) - 1) * HITS).to_string()),
         ],
     )?;
-    Ok(hits(&array(&body, "release-groups"), "", 0, h))
+    Ok(hits(&array(&body, "release-groups"), "", 0))
 }
 
 /// The group a release belongs to, as an album.
@@ -129,7 +102,7 @@ fn release_album(h: &impl Http, id: &str) -> R<Value> {
     if g["artist-credit"].is_null() {
         g["artist-credit"] = r["artist-credit"].clone();
     }
-    map::album(&g, None).ok_or(ProviderError::NotFound)
+    map::album(&g).ok_or(ProviderError::NotFound)
 }
 
 pub fn search(
@@ -142,7 +115,7 @@ pub fn search(
     page: u32,
 ) -> R<Vec<Value>> {
     let album_of_group =
-        |id: &str| -> R<Vec<Value>> { Ok(map::album(&group(h, id)?, None).into_iter().collect()) };
+        |id: &str| -> R<Vec<Value>> { Ok(map::album(&group(h, id)?).into_iter().collect()) };
     match map::target(text) {
         Target::Group(id) => return album_of_group(&id),
         Target::Release(id) => return release_album(h, &id).map(|a| vec![a]),
@@ -184,7 +157,7 @@ pub fn search(
             ("offset", offset.to_string()),
         ],
     )?;
-    Ok(hits(&array(&body, "release-groups"), name, skip, h))
+    Ok(hits(&array(&body, "release-groups"), name, skip))
 }
 
 /// The artists matching `text`, in the search's own order.
@@ -267,9 +240,7 @@ pub fn search_recordings(h: &impl Http, text: &str, page: u32) -> R<Vec<Value>> 
 
 pub fn work(h: &impl Http, id: &str) -> R<Value> {
     let g = group(h, id)?;
-    let gid = g["id"].as_str().unwrap_or_default().to_lowercase();
-    let pop = popularity(h, std::slice::from_ref(&gid));
-    map::album(&g, pop.get(&gid).copied()).ok_or(ProviderError::NotFound)
+    map::album(&g).ok_or(ProviderError::NotFound)
 }
 
 pub fn children(h: &impl Http, id: &str) -> R<Vec<Value>> {
@@ -295,51 +266,18 @@ pub fn children(h: &impl Http, id: &str) -> R<Vec<Value>> {
     Ok(out)
 }
 
-/// ListenBrainz listen counts of recordings, by id; empty when it gives none.
-fn recording_popularity(h: &impl Http, ids: &[String]) -> HashMap<String, f64> {
-    ids.chunks(RECORDINGS_PER_CALL)
-        .filter_map(|chunk| {
-            h.lb(
-                "/1/popularity/recording",
-                &json!({ "recording_mbids": chunk }),
-            )
-        })
-        .flat_map(|rows| rows.as_array().cloned().unwrap_or_default())
-        .filter_map(|r| {
-            let id = r["recording_mbid"].as_str()?;
-            Some((id.to_lowercase(), r["total_listen_count"].as_f64()?))
-        })
-        .collect()
-}
-
 pub fn edition(h: &impl Http, id: &str) -> R<Value> {
     let r = h.mb(
         &format!("/release/{}", id_of(id)?),
         &q(&[("inc", EDITION_INC)]),
     )?;
-    let mut e = map::edition(&r).ok_or(ProviderError::NotFound)?;
-    let tracks = e["tracks"].as_array_mut().into_iter().flatten();
-    let tracks: Vec<&mut Value> = tracks.collect();
-    let mut ids: Vec<String> = tracks
-        .iter()
-        .filter_map(|t| t["recordingId"].as_str().map(str::to_owned))
-        .collect();
-    ids.sort_unstable();
-    ids.dedup();
-    let pop = recording_popularity(h, &ids);
-    for t in tracks {
-        let p = t["recordingId"].as_str().and_then(|i| pop.get(i)).copied();
-        if let Some(p) = p {
-            t["popularity"] = json!(p);
-        }
-    }
-    Ok(e)
+    map::edition(&r).ok_or(ProviderError::NotFound)
 }
 
 pub fn person(h: &impl Http, id: &str) -> R<Value> {
     let a = h.mb(
         &format!("/artist/{}", id_of(id)?),
-        &q(&[("inc", "annotation")]),
+        &q(&[("inc", "annotation+url-rels")]),
     )?;
     Ok(map::person(&a))
 }
@@ -359,109 +297,13 @@ pub fn credits(h: &impl Http, id: &str) -> R<Value> {
             ],
         )?;
         let page = array(&body, "release-groups");
-        albums.extend(page.iter().filter_map(|g| map::album(g, None)));
+        albums.extend(page.iter().filter_map(map::album));
         let total = body["release-group-count"].as_u64().unwrap_or(0);
         if page.is_empty() || u64::from((p + 1) * PAGE) >= total {
             break;
         }
     }
-    let mut out = json!({ "albums": albums });
-    if let Some(top) = top_recordings(h, &id, &albums) {
-        out["topRecordings"] = json!(top);
-    }
-    Ok(out)
-}
-
-/// The artist's most listened recordings, none when ListenBrainz gives nothing; one title once.
-fn top_recordings(h: &impl Http, artist: &str, albums: &[Value]) -> Option<Vec<Value>> {
-    let Value::Array(rows) =
-        h.lb_get(&format!("/1/popularity/top-recordings-for-artist/{artist}"))?
-    else {
-        return None;
-    };
-    let mut seen = HashSet::new();
-    let mut top: Vec<(String, &Value)> = rows
-        .iter()
-        .filter_map(|r| Some((map::uuid(r["recording_mbid"].as_str()?)?, r)))
-        .filter(|(_, r)| {
-            r["recording_name"]
-                .as_str()
-                .is_some_and(|t| seen.insert(t.trim().to_lowercase()))
-        })
-        .take(TOP_RECORDINGS)
-        .collect();
-    let groups = groups_by_title(albums);
-    let release_name = |r: &Value| r["release_name"].as_str().map(|t| t.trim().to_lowercase());
-    let misses: Vec<String> = top
-        .iter()
-        .filter(|(_, r)| release_name(r).is_some_and(|n| !groups.contains_key(&n)))
-        .filter_map(|(_, r)| map::uuid(r["release_mbid"].as_str()?))
-        .collect();
-    let by_release = groups_of_releases(h, &misses);
-    top.drain(..)
-        .map(|(id, r)| {
-            let album = release_name(r).and_then(|n| groups.get(&n).map(|g| (*g).to_owned()));
-            let album = album.or_else(|| {
-                by_release
-                    .get(&map::uuid(r["release_mbid"].as_str()?)?)
-                    .cloned()
-            });
-            let cover = r["caa_release_mbid"]
-                .as_str()
-                .and_then(map::uuid)
-                .map(|c| format!("https://coverartarchive.org/release/{c}/front-250"));
-            Some(map::compact(json!({
-                "recordingId": id,
-                "title": r["recording_name"],
-                "durationMs": r["length"],
-                "listenCount": r["total_listen_count"],
-                "albumExternalId": album,
-                "albumTitle": r["release_name"],
-                "coverUrl": cover,
-            })))
-        })
-        .collect()
-}
-
-/// The release group of each lowercased title; when several share it (an album and its single), the studio album.
-pub(crate) fn groups_by_title(albums: &[Value]) -> HashMap<String, &str> {
-    let mut best: HashMap<String, (u8, &str)> = HashMap::new();
-    for a in albums {
-        let (Some(title), Some(id)) = (a["title"].as_str(), a["externalId"].as_str()) else {
-            continue;
-        };
-        let plain = a["secondaryTypes"].as_array().is_none_or(|s| s.is_empty());
-        let rank = match a["primaryType"].as_str() {
-            Some("album") if plain => 0,
-            Some("album") => 1,
-            Some("ep") => 2,
-            Some("single") => 3,
-            _ => 4,
-        };
-        let slot = best
-            .entry(title.trim().to_lowercase())
-            .or_insert((rank, id));
-        if rank < slot.0 {
-            *slot = (rank, id);
-        }
-    }
-    best.into_iter().map(|(t, (_, id))| (t, id)).collect()
-}
-
-/// The release group of each release id, from one search; empty when it fails.
-fn groups_of_releases(h: &impl Http, ids: &[String]) -> HashMap<String, String> {
-    if ids.is_empty() {
-        return HashMap::new();
-    }
-    let query = format!("reid:({})", ids.join(" OR "));
-    let body = h.mb("/release", &[("query", query), ("limit", PAGE.to_string())]);
-    array(&body.unwrap_or_default(), "releases")
-        .iter()
-        .filter_map(|r| {
-            let rid = map::uuid(r["id"].as_str()?)?;
-            Some((rid, map::uuid(r["release-group"]["id"].as_str()?)?))
-        })
-        .collect()
+    Ok(json!({ "albums": albums }))
 }
 
 /// The release group of a release id.
@@ -628,43 +470,4 @@ pub fn find_by(h: &impl Http, provider: &str, value: &str) -> R<Option<String>> 
         "barcode" => by_barcode(h, value),
         _ => Ok(None),
     }
-}
-
-const TRENDING: usize = 30;
-
-/// The week's most listened albums, artists or recordings on ListenBrainz, as search hits.
-/// `target` is `artist`, `recording` or anything else for albums.
-pub fn trending(h: &impl Http, target: &str) -> R<Vec<Value>> {
-    let (path, key) = match target {
-        "artist" => ("artists", "artists"),
-        "recording" => ("recordings", "recordings"),
-        _ => ("release-groups", "release_groups"),
-    };
-    let body = h
-        .lb_get(&format!(
-            "/1/stats/sitewide/{path}?count={TRENDING}&range=week"
-        ))
-        .ok_or_else(|| upstream(None, "ListenBrainz gave no statistics"))?;
-    let rows = array(&body["payload"], key);
-    Ok(match target {
-        "artist" => rows.iter().filter_map(map::trending_artist).collect(),
-        "recording" => {
-            let ids: Vec<&str> = rows
-                .iter()
-                .filter_map(|r| r["recording_mbid"].as_str())
-                .collect();
-            let meta = h
-                .lb_get(&format!(
-                    "/1/metadata/recording/?recording_mbids={}&inc=release+artist",
-                    ids.join(",")
-                ))
-                .unwrap_or(Value::Null);
-            rows.iter()
-                .filter_map(|r| {
-                    map::trending_recording(r, meta.get(r["recording_mbid"].as_str()?)?)
-                })
-                .collect()
-        }
-        _ => rows.iter().filter_map(map::trending_album).collect(),
-    })
 }

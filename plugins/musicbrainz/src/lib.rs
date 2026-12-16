@@ -1,5 +1,5 @@
 //! `fliks.musicbrainz`: albums, releases and artists from MusicBrainz, covers from the Cover Art
-//! Archive and popularity from ListenBrainz (`docs/spec/music.md` rules 18 to 24).
+//! Archive (`docs/spec/music.md` rules 18 to 24).
 
 mod api;
 mod images;
@@ -22,7 +22,6 @@ use url::Url;
 
 const DEFAULT_URL: &str = "https://musicbrainz.org";
 const CAA: &str = "https://coverartarchive.org";
-const LISTENBRAINZ: &str = "https://api.listenbrainz.org";
 const USER_AGENT: &str = concat!(
     "Fliks/",
     env!("CARGO_PKG_VERSION"),
@@ -31,7 +30,7 @@ const USER_AGENT: &str = concat!(
 
 struct Live;
 
-/// The plugin's own settings: `baseUrl` (empty means MusicBrainz) and the optional `listenbrainzToken`.
+/// The plugin's own setting `baseUrl` (empty means MusicBrainz).
 fn setting(key: &str) -> R<Option<String>> {
     let keys = [key.to_owned()];
     Ok(host::config_get(Some(&keys))
@@ -82,36 +81,6 @@ impl Http for Live {
             &resp.body,
         )
     }
-
-    fn lb(&self, path: &str, body: &Value) -> Option<Value> {
-        let req = lb_request(Method::Post, path)
-            .header("content-type", "application/json")
-            .body(body.to_string());
-        lb_send(req)
-    }
-
-    fn lb_get(&self, path: &str) -> Option<Value> {
-        lb_send(lb_request(Method::Get, path))
-    }
-}
-
-fn lb_request(method: Method, path: &str) -> Request {
-    let mut req = Request::new(method, format!("{LISTENBRAINZ}{path}"))
-        .header("user-agent", USER_AGENT)
-        .header("accept", "application/json")
-        .timeout(Duration::from_secs(10))
-        .budget(&Budget::host());
-    if let Ok(Some(token)) = setting("listenbrainzToken") {
-        req = req.header("authorization", &format!("Token {token}"));
-    }
-    req
-}
-
-fn lb_send(req: Request) -> Option<Value> {
-    let resp = req.send().ok()?;
-    (200..300)
-        .contains(&resp.status)
-        .then(|| serde_json::from_slice(&resp.body).ok())?
 }
 
 struct Provider;
@@ -183,17 +152,6 @@ impl MetadataProvider for Provider {
 
     fn fetch_images(_kind: String, id: ExternalId, scope: ImageScope, _lang: Lang) -> R<String> {
         Ok(images_json(&images::images(&Live, &id.value, &scope)?))
-    }
-
-    fn list(_kind: String, name: String, params: Vec<(String, String)>, _lang: Lang) -> R<String> {
-        if name != "trending" {
-            return Err(ProviderError::NotFound);
-        }
-        let target = params
-            .iter()
-            .find(|(k, _)| k == "target")
-            .map_or("", |(_, v)| v.as_str());
-        json_of(api::trending(&Live, target)?)
     }
 
     fn find_by(
