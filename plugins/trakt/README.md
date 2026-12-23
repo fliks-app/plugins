@@ -13,10 +13,12 @@ Mirrors the watch history of each user with their [Trakt](https://trakt.tv) acco
 
 ## Setup
 
-1. Create your own Trakt API app at <https://app.trakt.tv/settings/apps> with the redirect URI
-   `urn:ietf:wg:oauth:2.0:oob`.
-2. Enter its client ID and client secret in the plugin's settings page. The plugin has no
-   credentials of its own.
+1. Create your own Trakt API app at <https://developer.trakt.tv/apps> with the redirect URI
+   `urn:ietf:wg:oauth:2.0:oob`. Trakt asks for a linked GitHub account, and from January 1, 2027 it logs out
+   the users of any app without one, older apps included.
+2. Enter its client ID in the plugin's settings page, and its client secret if it has one: Trakt creates
+   new apps without it. The plugin has no credentials of its own.
+   A development app accepts you and up to 16 people you invite on Trakt.
 3. Each user links their account in Account > Connected accounts > Trakt: Fliks shows a code to
    enter on the Trakt activation page. Linking starts a full sync of that user's history.
 
