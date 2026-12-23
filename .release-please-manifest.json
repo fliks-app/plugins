@@ -18,7 +18,7 @@
   "plugins/music-lists": "1.0.1",
   "plugins/lrclib": "1.0.1",
   "plugins/listenbrainz": "1.0.0",
-  "plugins/trakt": "0.2.2",
+  "plugins/trakt": "0.3.0",
   "plugins/simkl": "0.2.1",
   "plugins/mdblist": "0.2.1",
   "plugins/bookinfo": "0.2.0",
