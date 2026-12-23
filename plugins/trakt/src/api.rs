@@ -25,7 +25,8 @@ fn now_secs() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-fn config() -> R<(String, String)> {
+/// The client id, and the secret when the Trakt app has one: Trakt creates apps without it.
+fn config() -> R<(String, Option<String>)> {
     let keys = ["clientId".to_owned(), "clientSecret".to_owned()];
     let kv = host::config_get(Some(&keys)).map_err(|e| format!("{}: {}", e.code, e.message))?;
     let get = |k: &str| {
@@ -34,10 +35,17 @@ fn config() -> R<(String, String)> {
             .map(|(_, v)| v.trim().to_owned())
             .filter(|v| !v.is_empty())
     };
-    match (get("clientId"), get("clientSecret")) {
-        (Some(id), Some(secret)) => Ok((id, secret)),
-        _ => Err("the Trakt client id and secret are not configured".into()),
+    let id = get("clientId").ok_or("the Trakt client id is not configured")?;
+    Ok((id, get("clientSecret")))
+}
+
+/// `body` with the app's credentials.
+fn signed(mut body: Value, (id, secret): (String, Option<String>)) -> Value {
+    body["client_id"] = id.into();
+    if let Some(secret) = secret {
+        body["client_secret"] = secret.into();
     }
+    body
 }
 
 fn post(
@@ -131,12 +139,11 @@ impl Service for Trakt {
         if left > REFRESH_BELOW_SECS {
             return Ok(false);
         }
-        let (client_id, client_secret) = config()?;
         let body = json!({
-            "refresh_token": auth["refreshToken"], "client_id": client_id,
-            "client_secret": client_secret, "redirect_uri": REDIRECT_URI,
+            "refresh_token": auth["refreshToken"], "redirect_uri": REDIRECT_URI,
             "grant_type": "refresh_token",
         });
+        let body = signed(body, config()?);
         let r = post(&format!("{OAUTH}/token"), &body, &[], Duration::ZERO)?;
         // 400 is invalid_grant: the refresh token is spent or revoked.
         if r.status == 401 || r.status == 400 {
@@ -179,9 +186,7 @@ impl Service for Trakt {
     }
 
     fn device_poll(device_code: &str) -> R<Poll> {
-        let (client_id, client_secret) = config()?;
-        let body =
-            json!({ "code": device_code, "client_id": client_id, "client_secret": client_secret });
+        let body = signed(json!({ "code": device_code }), config()?);
         let r = post(&format!("{OAUTH}/device/token"), &body, &[], Duration::ZERO)?;
         poll_status(r.status, &r.body)
     }
@@ -192,10 +197,7 @@ impl Service for Trakt {
     }
 
     fn revoke(auth: &Value) -> R<()> {
-        let (client_id, client_secret) = config()?;
-        let body = json!({
-            "token": auth["accessToken"], "client_id": client_id, "client_secret": client_secret,
-        });
+        let body = signed(json!({ "token": auth["accessToken"] }), config()?);
         post(&format!("{OAUTH}/revoke"), &body, &[], Duration::ZERO).map(|_| ())
     }
 
@@ -504,6 +506,18 @@ mod tests {
             })
         );
         assert!(push_body(&plays[3..]).is_none());
+    }
+
+    #[test]
+    fn sends_the_secret_only_when_the_app_has_one() {
+        let body = |secret: Option<&str>| {
+            signed(json!({"code": "c"}), ("id".into(), secret.map(Into::into)))
+        };
+        assert_eq!(body(None), json!({"code": "c", "client_id": "id"}));
+        assert_eq!(
+            body(Some("s")),
+            json!({"code": "c", "client_id": "id", "client_secret": "s"})
+        );
     }
 
     #[test]
