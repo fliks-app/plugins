@@ -156,7 +156,7 @@ pub fn set_pull_done(user: u32, cursor: Option<&str>) -> R<()> {
 
 pub fn set_result(user: u32, error: Option<&str>) -> R<()> {
     db::execute(
-        r#"UPDATE "links" SET "syncedAt" = CASE WHEN $2 IS NULL THEN $3 ELSE "syncedAt" END,
+        r#"UPDATE "links" SET "syncedAt" = CASE WHEN $2::text IS NULL THEN $3 ELSE "syncedAt" END,
              "lastError" = $2 WHERE "userId" = $1"#,
         &[
             id(user),

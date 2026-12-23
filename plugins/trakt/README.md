@@ -30,9 +30,9 @@ Trakt allows 1 authenticated write per second and 500 reads per 5 minutes: the p
 600 ms apart, pushes are paced at 1 per second with 50 plays per request, and a 429 is retried after the
 `Retry-After` delay. Requests identify as `Fliks-Trakt/<version>`.
 
-Trakt does not deduplicate a play with the same `watched_at`, so a play is pushed once. During the
-first full sync, a Fliks play within 12 hours of a play pulled from Trakt for the same title is not
-pushed. Unlinking and linking the same Trakt account again keeps the push position; linking another
+Trakt does not deduplicate a play with the same `watched_at`, so a play is pushed once. A Fliks
+play within 12 hours of a play pulled from Trakt in the same run for the same title is not pushed, and a run
+whose pull failed pushes nothing. Unlinking and linking the same Trakt account again keeps the push position; linking another
 account pushes the history to it.
 
 `last_activities` gives the time of the action, not the play date, so a play added on Trakt with a

@@ -16,7 +16,8 @@ Mirrors each user's watch history with [MDBList](https://mdblist.com), both ways
 - Episodes are matched by their own TMDb or TVDB id when both ends have one, otherwise by show id plus
   season and episode number, as numbered by TMDb. A show numbered differently at the other end may
   not match.
-- A play within 12 hours of one pulled in the same run is not pushed back.
+- A play within 12 hours of one pulled in the same run is not pushed back, and a run whose pull failed pushes
+  nothing.
 
 ## Linking
 
