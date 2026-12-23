@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/fliks-app/plugins/compare/trakt-v0.2.2...trakt-v0.3.0) (2026-12-23)
+
+
+### Features
+
+* **trakt:** scrobble live, sync ratings and import the watchlist ([#336](https://github.com/fliks-app/plugins/issues/336)) ([0a80da3](https://github.com/fliks-app/plugins/commit/0a80da3c07be806fca1696bd5cc72f628d54bff5))
+
 ## [0.2.2](https://github.com/fliks-app/plugins/compare/trakt-v0.2.1...trakt-v0.2.2) (2026-12-23)
 
 
