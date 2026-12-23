@@ -3,7 +3,7 @@ use fliks_plugin_sdk::bindings::wasi::http::types::Method;
 use fliks_plugin_sdk::{ExternalId, host, warn};
 use serde_json::{Map, Value, json};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use watched_sync::http::{Call, send};
+use watched_sync::http::{Call, Reply, send};
 use watched_sync::{Device, Poll, R, Service, Sink, UNAUTHORIZED, WatchPlay};
 
 const API: &str = "https://api.trakt.tv";
@@ -11,7 +11,7 @@ const OAUTH: &str = "https://auth.trakt.tv/oauth";
 const REDIRECT_URI: &str = "urn:ietf:wg:oauth:2.0:oob";
 /// An authenticated GET is limited to 500 per 5 minutes, a POST to 1 per second.
 const GET_GAP: Duration = Duration::from_millis(600);
-const POST_GAP: Duration = Duration::from_millis(1100);
+pub const POST_GAP: Duration = Duration::from_millis(1100);
 const REFRESH_BELOW_SECS: i64 = 86_400;
 const PAGE_LIMIT: u32 = 100;
 const USER_AGENT: &str = concat!("Fliks-Trakt/", env!("CARGO_PKG_VERSION"));
@@ -19,7 +19,7 @@ const DAY_SECS: i64 = 86_400;
 
 pub struct Trakt;
 
-fn now_secs() -> i64 {
+pub fn now_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
@@ -48,12 +48,7 @@ fn signed(mut body: Value, (id, secret): (String, Option<String>)) -> Value {
     body
 }
 
-fn post(
-    url: &str,
-    body: &Value,
-    headers: &[(&str, String)],
-    gap: Duration,
-) -> R<watched_sync::http::Reply> {
+fn post(url: &str, body: &Value, headers: &[(&str, String)], gap: Duration) -> R<Reply> {
     send(
         &Call {
             method: Method::Post,
@@ -80,7 +75,7 @@ fn api_headers(auth: &Value, client_id: &str) -> Vec<(&'static str, String)> {
     ]
 }
 
-fn api_get(auth: &Value, path: &str) -> R<Value> {
+pub fn api_get(auth: &Value, path: &str) -> R<Value> {
     let (client_id, _) = config()?;
     let headers = api_headers(auth, &client_id);
     let url = format!("{API}{path}");
@@ -94,13 +89,49 @@ fn api_get(auth: &Value, path: &str) -> R<Value> {
         },
         GET_GAP,
     )?;
+    checked(path, r).map(|r| r.body)
+}
+
+/// The answer of a write; any status but 401 is the caller's to read.
+pub fn api_post(auth: &Value, path: &str, body: &Value, gap: Duration) -> R<Reply> {
+    let (client_id, _) = config()?;
+    let headers = api_headers(auth, &client_id);
+    let r = post(&format!("{API}{path}"), body, &headers, gap)?;
     if r.status == 401 {
         return Err(UNAUTHORIZED.to_owned());
     }
-    if !(200..300).contains(&r.status) {
-        return Err(format!("trakt answered {} for {path}", r.status));
+    Ok(r)
+}
+
+pub fn checked(path: &str, r: Reply) -> R<Reply> {
+    match r.status {
+        401 => Err(UNAUTHORIZED.to_owned()),
+        200..300 => Ok(r),
+        s => Err(format!("trakt answered {s} for {path}")),
     }
-    Ok(r.body)
+}
+
+/// Every row of a list that Trakt pages, `limit` at a time, or still answers whole whatever the page asked.
+pub fn api_pages(
+    auth: &Value,
+    path: &str,
+    limit: usize,
+    mut each: impl FnMut(&[Value]) -> R<()>,
+) -> R<()> {
+    let mut before = None;
+    for page in 1.. {
+        let body = api_get(auth, &format!("{path}?page={page}&limit={limit}"))?;
+        let rows = body.as_array().map_or(&[][..], Vec::as_slice);
+        if rows.is_empty() || rows.first() == before.as_ref() {
+            break;
+        }
+        each(rows)?;
+        if rows.len() != limit {
+            break;
+        }
+        before = rows.first().cloned();
+    }
+    Ok(())
 }
 
 /// `{accessToken, refreshToken, expiresAt}` (unix seconds) from a token response.
@@ -133,6 +164,8 @@ impl Service for Trakt {
     const NAME: &'static str = "trakt";
     // A batch is one POST per second; keep a run well inside the job deadline.
     const PUSH_BATCH: u32 = 50;
+    const OPTIONS: &'static [&'static str] = &[crate::extra::REQUEST_MISSING];
+    const SETTLE_MS: i64 = 120_000;
 
     fn refresh(auth: &mut Value) -> R<bool> {
         let left = auth["expiresAt"].as_i64().unwrap_or(0) - now_secs();
@@ -256,23 +289,31 @@ impl Service for Trakt {
         Ok(Some(format!("{latest}|{day}")))
     }
 
+    fn held(auth: &Value, from_ms: i64) -> R<Option<Vec<WatchPlay>>> {
+        let from = fliks_plugin_sdk::time::rfc3339(from_ms);
+        let day = from.get(..10).unwrap_or_default();
+        let mut plays = Vec::new();
+        for page in 1.. {
+            let path = format!("/sync/history?page={page}&limit={PAGE_LIMIT}&start_at={day}");
+            let rows = api_get(auth, &path)?;
+            let Some(rows) = rows.as_array().filter(|a| !a.is_empty()) else {
+                break;
+            };
+            plays.extend(rows.iter().filter_map(play_of));
+        }
+        Ok(Some(plays))
+    }
+
+    fn extra(user: u32, auth: &Value, state: &Value) -> R<()> {
+        crate::extra::sync(user, auth, state)
+    }
+
     fn push(auth: &Value, plays: &[WatchPlay]) -> R<()> {
         let Some(body) = push_body(plays) else {
             return Ok(());
         };
-        let (client_id, _) = config()?;
-        let r = post(
-            &format!("{API}/sync/history"),
-            &body,
-            &api_headers(auth, &client_id),
-            POST_GAP,
-        )?;
-        if r.status == 401 {
-            return Err(UNAUTHORIZED.to_owned());
-        }
-        if !(200..300).contains(&r.status) {
-            return Err(format!("trakt answered {} for the history push", r.status));
-        }
+        let path = "/sync/history";
+        let r = checked(path, api_post(auth, path, &body, POST_GAP)?)?;
         let nf = &r.body["not_found"];
         let missing = ["movies", "shows", "episodes"]
             .iter()
@@ -301,7 +342,7 @@ fn latest_watch(act: &Value) -> Option<String> {
     m.max(e).map(str::to_owned)
 }
 
-fn ids_of(ids: &Value) -> Vec<ExternalId> {
+pub fn ids_of(ids: &Value) -> Vec<ExternalId> {
     ["tmdb", "tvdb", "imdb"]
         .into_iter()
         .filter_map(|p| {
@@ -347,7 +388,10 @@ fn play_of(item: &Value) -> Option<WatchPlay> {
     })
 }
 
-fn ids_json<'a>(get: impl Fn(&str) -> Option<&'a str>, providers: &[&str]) -> Map<String, Value> {
+pub fn ids_json<'a>(
+    get: impl Fn(&str) -> Option<&'a str>,
+    providers: &[&str],
+) -> Map<String, Value> {
     providers
         .iter()
         .filter_map(|p| {
@@ -392,7 +436,7 @@ fn push_body(plays: &[WatchPlay]) -> Option<Value> {
 }
 
 /// Unix milliseconds of `YYYY-MM-DDTHH:MM:SS[.fff]Z`.
-fn parse_ms(s: &str) -> Option<i64> {
+pub fn parse_ms(s: &str) -> Option<i64> {
     let n = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
     let (y, m, d) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
     let (h, mi, sec) = (n(11, 13)?, n(14, 16)?, n(17, 19)?);

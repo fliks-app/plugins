@@ -2,9 +2,9 @@
   "id": "fliks.trakt",
   "pluginApi": 3,
   "name": "Trakt",
-  "fliks": ">=7.4.0 <8.0.0",
+  "fliks": ">=7.8.0 <8.0.0",
   "author": "Fliks",
-  "description": "Syncs each user's watch history with their Trakt account, both ways. Needs your own Trakt API app.",
+  "description": "Syncs each user's watch history and ratings with their Trakt account, both ways, scrobbles live and imports the watchlist. Needs your own Trakt API app.",
   "license": "AGPL-3.0-or-later",
   "homepage": "https://trakt.tv",
   "logo": "logo.svg",
@@ -20,12 +20,13 @@
       { "table": "pending", "column": "deviceCode" }
     ]
   },
-  "scopes": ["watched:read", "watched:write", "config:rw"],
+  "scopes": ["watched:read", "watched:write", "ratings:read", "ratings:write", "watchlist:write", "playback:live", "config:rw"],
   "ingestRoots": [],
   "routes": [
     { "method": "GET", "path": "/account/status", "policy": "read:Media" },
     { "method": "POST", "path": "/account/start", "policy": "read:Media" },
     { "method": "POST", "path": "/account/poll", "policy": "read:Media" },
+    { "method": "POST", "path": "/account/options", "policy": "read:Media" },
     { "method": "POST", "path": "/account/disconnect", "policy": "read:Media" }
   ],
   "jobs": [
@@ -94,48 +95,60 @@
           "status": "/account/status",
           "start": "/account/start",
           "poll": "/account/poll",
+          "options": "/account/options",
           "disconnect": "/account/disconnect"
-        }
+        },
+        "options": [
+          {
+            "key": "requestMissing",
+            "labelKey": "trakt.account.requestMissing",
+            "hintKey": "trakt.account.requestMissing_hint"
+          }
+        ]
       }
     ]
   },
   "i18n": {
     "en": {
-      "trakt.jobs.reconcile": "Sync watch history with Trakt",
+      "trakt.jobs.reconcile": "Sync with Trakt",
       "trakt.config.title": "Trakt",
       "trakt.config.subtitle": "The Trakt API app that users link their accounts through.",
       "trakt.config.clientId": "Client ID",
       "trakt.config.clientId_hint": "From your own Trakt API app (developer.trakt.tv/apps), with a GitHub account linked. Redirect URI: urn:ietf:wg:oauth:2.0:oob.",
       "trakt.config.clientSecret": "Client secret",
       "trakt.config.clientSecret_hint": "Leave empty if your Trakt app has none.",
-      "trakt.config.caption": "Each user then links their Trakt account in Account > Connected accounts. Invite them to your Trakt app first. Watch history is synced both ways every 30 minutes.",
+      "trakt.config.caption": "Each user then links their Trakt account in Account > Connected accounts. Invite them to your Trakt app first. Everything is synced every 30 minutes, and what they play shows on Trakt right away.",
       "trakt.account.label": "Trakt",
-      "trakt.account.description": "Mirror your watch history with your Trakt account."
+      "trakt.account.description": "Sync your watch history and ratings with Trakt, and get your watchlist as a playlist.",
+      "trakt.account.requestMissing": "Request missing watchlist titles",
+      "trakt.account.requestMissing_hint": "Up to 10 new requests every 30 minutes."
     },
     "fr": {
-      "trakt.description": "Synchronise l'historique de visionnage de chaque utilisateur avec son compte Trakt, dans les deux sens. Nécessite votre propre application d'API Trakt.",
-      "trakt.jobs.reconcile": "Synchroniser l'historique de visionnage avec Trakt",
+      "trakt.description": "Synchronise l'historique et les notes de chaque utilisateur avec son compte Trakt, dans les deux sens, envoie les lectures en direct et importe la watchlist. Nécessite votre propre application d'API Trakt.",
+      "trakt.jobs.reconcile": "Synchroniser avec Trakt",
       "trakt.config.title": "Trakt",
       "trakt.config.subtitle": "L'application d'API Trakt par laquelle les utilisateurs lient leur compte.",
       "trakt.config.clientId": "Identifiant client",
       "trakt.config.clientId_hint": "Issu de votre propre application d'API Trakt (developer.trakt.tv/apps), avec un compte GitHub lié. URI de redirection : urn:ietf:wg:oauth:2.0:oob.",
       "trakt.config.clientSecret": "Secret client",
       "trakt.config.clientSecret_hint": "Laissez vide si votre application Trakt n'en a pas.",
-      "trakt.config.caption": "Chaque utilisateur lie ensuite son compte Trakt dans Compte > Comptes connectés. Invitez-les d'abord dans votre application Trakt. L'historique est synchronisé dans les deux sens toutes les 30 minutes.",
+      "trakt.config.caption": "Chaque utilisateur lie ensuite son compte Trakt dans Compte > Comptes connectés. Invitez-les d'abord dans votre application Trakt. Tout est synchronisé toutes les 30 minutes, et ce qu'ils regardent s'affiche aussitôt sur Trakt.",
       "trakt.account.label": "Trakt",
-      "trakt.account.description": "Synchronisez votre historique de visionnage avec votre compte Trakt."
+      "trakt.account.description": "Synchronisez votre historique et vos notes avec Trakt, et retrouvez votre watchlist en playlist.",
+      "trakt.account.requestMissing": "Demander les titres manquants de la watchlist",
+      "trakt.account.requestMissing_hint": "10 nouvelles demandes au plus toutes les 30 minutes."
     },
     "de": {
-      "trakt.description": "Gleicht den Wiedergabeverlauf jedes Benutzers in beide Richtungen mit seinem Trakt-Konto ab. Erfordert eine eigene Trakt-API-App."
+      "trakt.description": "Gleicht Wiedergabeverlauf und Bewertungen jedes Benutzers in beide Richtungen mit seinem Trakt-Konto ab, scrobbelt live und importiert die Watchlist. Erfordert eine eigene Trakt-API-App."
     },
     "es": {
-      "trakt.description": "Sincroniza el historial de reproducción de cada usuario con su cuenta de Trakt, en ambos sentidos. Requiere tu propia aplicación de API de Trakt."
+      "trakt.description": "Sincroniza el historial y las notas de cada usuario con su cuenta de Trakt, en ambos sentidos, envía las reproducciones en directo e importa la watchlist. Requiere tu propia aplicación de API de Trakt."
     },
     "it": {
-      "trakt.description": "Sincronizza la cronologia di visione di ogni utente con il suo account Trakt, in entrambe le direzioni. Richiede una app API Trakt personale."
+      "trakt.description": "Sincronizza la cronologia e i voti di ogni utente con il suo account Trakt, in entrambe le direzioni, invia le riproduzioni in diretta e importa la watchlist. Richiede una app API Trakt personale."
     },
     "pt": {
-      "trakt.description": "Sincroniza o histórico de visualização de cada utilizador com a sua conta Trakt, nos dois sentidos. Requer a sua própria aplicação de API do Trakt."
+      "trakt.description": "Sincroniza o histórico e as classificações de cada utilizador com a sua conta Trakt, nos dois sentidos, envia as reproduções em direto e importa a watchlist. Requer a sua própria aplicação de API do Trakt."
     }
   }
 }

@@ -4,11 +4,11 @@ members = ["plugins/download", "plugins/notify", "plugins/openlibrary", "plugins
 
 # One core tag of fliks-app/fliks for every plugin; raising it rebuilds them all.
 [workspace.dependencies]
-fliks-plugin-sdk = { git = "https://github.com/fliks-app/fliks", rev = "433615ba89979b8ebd3fdaaec8a30b7311eedd4d" }
-fliks-plugin-sdk-provider = { git = "https://github.com/fliks-app/fliks", rev = "433615ba89979b8ebd3fdaaec8a30b7311eedd4d" }
-fliks-plugin-manifest = { git = "https://github.com/fliks-app/fliks", rev = "433615ba89979b8ebd3fdaaec8a30b7311eedd4d" }
-fliks_domain = { git = "https://github.com/fliks-app/fliks", rev = "433615ba89979b8ebd3fdaaec8a30b7311eedd4d" }
-fliks-plugin-route = { git = "https://github.com/fliks-app/fliks", rev = "433615ba89979b8ebd3fdaaec8a30b7311eedd4d" }
+fliks-plugin-sdk = { git = "https://github.com/fliks-app/fliks", rev = "895ea96201360793f40a7ccf3558376b39e81e7f" }
+fliks-plugin-sdk-provider = { git = "https://github.com/fliks-app/fliks", rev = "895ea96201360793f40a7ccf3558376b39e81e7f" }
+fliks-plugin-manifest = { git = "https://github.com/fliks-app/fliks", rev = "895ea96201360793f40a7ccf3558376b39e81e7f" }
+fliks_domain = { git = "https://github.com/fliks-app/fliks", rev = "895ea96201360793f40a7ccf3558376b39e81e7f" }
+fliks-plugin-route = { git = "https://github.com/fliks-app/fliks", rev = "895ea96201360793f40a7ccf3558376b39e81e7f" }
 
 [profile.release]
 opt-level = "z"

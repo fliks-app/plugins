@@ -11,6 +11,7 @@ pub struct Link {
     pub pull_cursor: Option<String>,
     pub pull_resume: Option<String>,
     pub linked_at_ms: i64,
+    pub state: Value,
 }
 
 fn e(err: db::DbError) -> String {
@@ -25,10 +26,16 @@ pub fn migrate(m: &[(&str, &str)]) -> R<()> {
     db::migrate(m).map(|_| ()).map_err(e)
 }
 
+fn json_of(text: Option<String>) -> Value {
+    text.and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
 /// Every row; a row whose `auth` is empty was unlinked by the service and awaits a new link.
 pub fn all() -> R<Vec<Link>> {
     let r = db::query(
-        r#"SELECT "userId", "auth"::text AS "auth", "account", "pushCursor", "pullCursor", "pullResume", "linkedAtMs"
+        r#"SELECT "userId", "auth"::text AS "auth", "account", "pushCursor", "pullCursor", "pullResume", "linkedAtMs",
+                  "state"::text AS "state"
            FROM "links""#,
         &[],
     )
@@ -37,10 +44,7 @@ pub fn all() -> R<Vec<Link>> {
         .filter_map(|i| {
             Some(Link {
                 user: u32::try_from(r.int(i, "userId")?).ok()?,
-                auth: r
-                    .text(i, "auth")
-                    .and_then(|t| serde_json::from_str(&t).ok())
-                    .unwrap_or_default(),
+                auth: json_of(r.text(i, "auth")),
                 account: r.text(i, "account"),
                 push_cursor: r
                     .int(i, "pushCursor")
@@ -49,6 +53,7 @@ pub fn all() -> R<Vec<Link>> {
                 pull_cursor: r.text(i, "pullCursor"),
                 pull_resume: r.text(i, "pullResume"),
                 linked_at_ms: r.int(i, "linkedAtMs").unwrap_or(0),
+                state: json_of(r.text(i, "state")),
             })
         })
         .collect())
@@ -62,21 +67,49 @@ pub fn has_auth(l: &Link) -> bool {
     l.auth.as_object().is_some_and(|o| !o.is_empty())
 }
 
+/// The credentials of a user who has a usable link.
+pub fn link_auth(user: u32) -> R<Option<Value>> {
+    Ok(get(user)?.filter(has_auth).map(|l| l.auth))
+}
+
+/// Replaces the top-level keys of `patch` in the user's state, the others kept.
+pub fn patch_state(user: u32, patch: &Value) -> R<()> {
+    db::execute(
+        r#"UPDATE "links" SET "state" = "state" || $2::jsonb WHERE "userId" = $1"#,
+        &[id(user), patch.to_string().into()],
+    )
+    .map_err(e)?;
+    Ok(())
+}
+
+pub fn set_options(user: u32, set: &Value) -> R<()> {
+    db::execute(
+        r#"UPDATE "links" SET "state" = "state"
+             || jsonb_build_object('options', COALESCE("state"->'options', '{}') || $2::jsonb)
+           WHERE "userId" = $1"#,
+        &[id(user), set.to_string().into()],
+    )
+    .map_err(e)?;
+    Ok(())
+}
+
 pub struct Status {
     pub synced_at: Option<String>,
     pub count: i64,
+    pub state: Value,
 }
 
 /// `None` when the user has no usable link.
 pub fn status(user: u32) -> R<Option<Status>> {
     let r = db::query(
-        r#"SELECT "syncedAt", "count" FROM "links" WHERE "userId" = $1 AND "auth" <> '{}'::jsonb"#,
+        r#"SELECT "syncedAt", "count", "state"::text AS "state" FROM "links" WHERE "userId" = $1 AND "auth" <> '{}'::jsonb"#,
         &[id(user)],
     )
     .map_err(e)?;
     Ok((!r.is_empty()).then(|| Status {
         synced_at: r.text(0, "syncedAt"),
         count: r.int(0, "count").unwrap_or(0),
+        state: json_of(r.text(0, "state")),
     }))
 }
 
@@ -86,7 +119,7 @@ pub fn link(user: u32, auth: &Value) -> R<()> {
         r#"INSERT INTO "links" ("userId", "auth") VALUES ($1, $2::jsonb)
            ON CONFLICT ("userId") DO UPDATE SET "auth" = EXCLUDED."auth", "account" = NULL,
              "pushCursor" = 0, "pullCursor" = NULL, "pullResume" = NULL, "syncedAt" = NULL,
-             "count" = 0, "lastError" = NULL,
+             "count" = 0, "lastError" = NULL, "state" = "links"."state" - 'cursors',
              "linkedAtMs" = (extract(epoch FROM now()) * 1000)::bigint"#,
         &[id(user), auth.to_string().into()],
     )

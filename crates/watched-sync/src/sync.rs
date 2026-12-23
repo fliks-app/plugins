@@ -10,7 +10,8 @@ const MAX_PUSH_PAGES: u32 = 20;
 /// A core play this close to one the service already holds is the same viewing.
 const SAME_PLAY_MS: i64 = 12 * 3600 * 1000;
 
-fn herr(e: HostError) -> String {
+/// A refused host call as this crate's error: `DENIED` when the user withdrew consent.
+pub fn host_error(e: HostError) -> String {
     if e.code == "ERR_DENIED" {
         DENIED.to_owned()
     } else {
@@ -29,7 +30,7 @@ impl Sink {
     pub fn apply(&mut self, plays: &[watched::WatchPlay], resume: Option<&str>) -> R<()> {
         let mut added = 0;
         for p in plays {
-            if watched::set(self.user, p).map_err(herr)? {
+            if watched::set(self.user, p).map_err(host_error)? {
                 added += 1;
             }
         }
@@ -52,7 +53,10 @@ fn same_item(a: &watched::WatchPlay, b: &watched::WatchPlay) -> bool {
 const PURGE_GRACE_MS: i64 = 600_000;
 
 pub fn reconcile<S: Service>() -> R<()> {
-    let linked: HashSet<u32> = watched::linked_users().map_err(herr)?.into_iter().collect();
+    let linked: HashSet<u32> = watched::linked_users()
+        .map_err(host_error)?
+        .into_iter()
+        .collect();
     let now = crate::routes::now_ms();
     let _ = store::purge_pending(now);
     for link in store::all()? {
@@ -117,6 +121,10 @@ fn sync<S: Service>(link: &mut store::Link) -> R<()> {
             Err(e) => errors.push(format!("push: {e}")),
         }
     }
+    match S::extra(user, &link.auth, &link.state) {
+        Err(e) if e == UNAUTHORIZED || e == DENIED => return Err(e),
+        r => errors.extend(r.err()),
+    }
     let joined = (!errors.is_empty()).then(|| errors.join("; "));
     store::set_result(user, joined.as_deref())?;
     info!("{} user {user}: {pushed} pushed", S::NAME);
@@ -126,18 +134,26 @@ fn sync<S: Service>(link: &mut store::Link) -> R<()> {
     }
 }
 
-fn push<S: Service>(link: &store::Link, remote: &[watched::WatchPlay]) -> R<i64> {
+fn push<S: Service>(link: &store::Link, pulled: &[watched::WatchPlay]) -> R<i64> {
     let (mut after, mut total) = (link.push_cursor, 0);
+    let (mut held, mut held_from) = (vec![], i64::MAX);
+    let settled = crate::routes::now_ms() - S::SETTLE_MS;
     for _ in 0..MAX_PUSH_PAGES {
-        let page = watched::list(link.user, after, S::PUSH_BATCH).map_err(herr)?;
-        if page.plays.is_empty() {
+        let page = watched::list(link.user, after, S::PUSH_BATCH).map_err(host_error)?;
+        let times = || page.plays.iter().map(|p| p.played_at_ms);
+        let Some(oldest) = times().min() else { break };
+        if times().any(|t| t > settled) {
             break;
+        }
+        if oldest - SAME_PLAY_MS < held_from {
+            held_from = oldest - SAME_PLAY_MS;
+            held = S::held(&link.auth, held_from)?.unwrap_or_else(|| pulled.to_vec());
         }
         let fresh: Vec<_> = page
             .plays
             .iter()
             .filter(|p| {
-                !remote.iter().any(|r| {
+                !held.iter().any(|r| {
                     same_item(p, r) && (p.played_at_ms - r.played_at_ms).abs() < SAME_PLAY_MS
                 })
             })
@@ -159,5 +175,8 @@ fn push<S: Service>(link: &store::Link, remote: &[watched::WatchPlay]) -> R<i64>
 
 /// Creates the tables; call it from `Plugin::start`.
 pub fn migrate() -> R<()> {
-    store::migrate(&[("0001_links", crate::MIGRATION)])
+    store::migrate(&[
+        ("0001_links", crate::MIGRATION),
+        ("0002_state", crate::MIGRATION_STATE),
+    ])
 }

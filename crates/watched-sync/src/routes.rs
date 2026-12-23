@@ -1,10 +1,11 @@
 //! The four routes of an `account-link` page (`plugins.md` rule 83), mounted under `/account`.
 use crate::{R, Service, store};
 use fliks_plugin_sdk::router::{Request, Response, Router};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// `GET /account/status`, `POST /account/start`, `/account/poll`, `/account/disconnect` of a device mode page.
+/// `GET /account/status`, `POST /account/start`, `/account/poll`, `/account/options`, `/account/disconnect` of a
+/// device mode page.
 pub fn device_router<S: Service>() -> Router {
     base::<S>()
         .route("POST", "/account/start", device_start::<S>)
@@ -17,11 +18,10 @@ pub fn api_key_router<S: Service>() -> Router {
 }
 
 fn base<S: Service>() -> Router {
-    Router::new().route("GET", "/account/status", status).route(
-        "POST",
-        "/account/disconnect",
-        disconnect::<S>,
-    )
+    Router::new()
+        .route("GET", "/account/status", status::<S>)
+        .route("POST", "/account/options", options::<S>)
+        .route("POST", "/account/disconnect", disconnect::<S>)
 }
 
 pub(crate) fn now_ms() -> i64 {
@@ -38,12 +38,34 @@ fn bad(status: u16, msg: &str) -> Response {
     Response::json(status, &json!({ "error": msg }))
 }
 
-fn status(r: &Request) -> R<Response> {
+fn status<S: Service>(r: &Request) -> R<Response> {
     let body = match store::status(user(r)?)? {
         None => json!({ "linked": false }),
-        Some(s) => json!({ "linked": true, "syncedAt": s.synced_at, "count": s.count }),
+        Some(s) => {
+            let options: Map<String, Value> = S::OPTIONS
+                .iter()
+                .map(|k| ((*k).to_owned(), (s.state["options"][*k] == true).into()))
+                .collect();
+            json!({ "linked": true, "syncedAt": s.synced_at, "count": s.count, "options": options })
+        }
     };
     Ok(Response::json(200, &body))
+}
+
+/// `{<option>: bool}`, the switches changed.
+fn options<S: Service>(r: &Request) -> R<Response> {
+    let user = user(r)?;
+    let Ok(Value::Object(set)) = r.json::<Value>() else {
+        return Ok(bad(400, "the body is not a JSON object"));
+    };
+    if !set
+        .iter()
+        .all(|(k, v)| S::OPTIONS.contains(&k.as_str()) && v.is_boolean())
+    {
+        return Ok(bad(400, "unknown option"));
+    }
+    store::set_options(user, &Value::Object(set))?;
+    Ok(Response::json(200, &json!({})))
 }
 
 fn device_start<S: Service>(r: &Request) -> R<Response> {
