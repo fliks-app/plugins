@@ -6,7 +6,8 @@ directions, from the Fliks core `watched` interface.
 - **Simkl to Fliks**: completed movies and watched episodes are marked as watched in Fliks, at the
   time Simkl recorded. Titles the library does not hold are skipped.
 - **Fliks to Simkl**: what a user finishes in Fliks is added to their Simkl history (`POST /sync/history`)
-  with the original watch time. A play that came from Simkl is never sent back.
+  with the original watch time. A play that came from Simkl is never sent back,
+  nor one within 12 hours of a play pulled in the same run. A run whose pull failed sends nothing.
 
 Only completions sync; un-watching and playback positions do not. Anime (Simkl's `anime` type, numbered
 by AniDB) is not pulled, to keep episode numbers aligned with TMDB and TVDB.

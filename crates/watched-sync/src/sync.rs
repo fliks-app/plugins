@@ -21,7 +21,7 @@ fn herr(e: HostError) -> String {
 /// Where a pull delivers each page: it applies the plays to the core and saves the resume point.
 pub struct Sink {
     user: u32,
-    seen: Option<Vec<watched::WatchPlay>>,
+    seen: Vec<watched::WatchPlay>,
 }
 
 impl Sink {
@@ -33,9 +33,7 @@ impl Sink {
                 added += 1;
             }
         }
-        if let Some(seen) = &mut self.seen {
-            seen.extend_from_slice(plays);
-        }
+        self.seen.extend_from_slice(plays);
         store::set_pull_progress(self.user, resume, added)
     }
 }
@@ -98,11 +96,7 @@ fn sync<S: Service>(link: &mut store::Link) -> R<()> {
         store::set_account(user, &a)?;
         *link = store::get(user)?.ok_or("link vanished")?;
     }
-    let first_full = link.pull_cursor.is_none();
-    let mut sink = Sink {
-        user,
-        seen: first_full.then(Vec::new),
-    };
+    let mut sink = Sink { user, seen: vec![] };
     let mut errors = Vec::new();
     match S::pull(
         &link.auth,
@@ -114,19 +108,15 @@ fn sync<S: Service>(link: &mut store::Link) -> R<()> {
         Err(e) if e == UNAUTHORIZED || e == DENIED => return Err(e),
         Err(e) => errors.push(format!("pull: {e}")),
     }
-    // Pushing before the first full pull ends could repeat plays the service holds.
-    let pushed = if first_full && !errors.is_empty() {
-        0
-    } else {
-        match push::<S>(link, sink.seen.as_deref().unwrap_or_default()) {
-            Ok(n) => n,
+    let mut pushed = 0;
+    // Pushing after a failed pull could repeat plays the service holds.
+    if errors.is_empty() {
+        match push::<S>(link, &sink.seen) {
+            Ok(n) => pushed = n,
             Err(e) if e == UNAUTHORIZED || e == DENIED => return Err(e),
-            Err(e) => {
-                errors.push(format!("push: {e}"));
-                0
-            }
+            Err(e) => errors.push(format!("push: {e}")),
         }
-    };
+    }
     let joined = (!errors.is_empty()).then(|| errors.join("; "));
     store::set_result(user, joined.as_deref())?;
     info!("{} user {user}: {pushed} pushed", S::NAME);
