@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/fliks-app/plugins/compare/trakt-v0.2.1...trakt-v0.2.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **sync:** record the last sync and stop repeating plays on the service ([#335](https://github.com/fliks-app/plugins/issues/335)) ([2ec643b](https://github.com/fliks-app/plugins/commit/2ec643b93f6cc9cf3d4bcd08d05e31c032fa32e8))
+
 ## [0.2.1](https://github.com/fliks-app/plugins/compare/trakt-v0.2.0...trakt-v0.2.1) (2026-12-23)
 
 
