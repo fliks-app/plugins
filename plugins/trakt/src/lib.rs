@@ -1,6 +1,9 @@
-//! `fliks.trakt`: mirrors the watch history of the users who linked a Trakt account, both ways.
+//! `fliks.trakt`: mirrors the history and the ratings of the users who linked a Trakt account, both ways, sends what
+//! they play as it happens and takes their watchlist.
 
 mod api;
+mod extra;
+mod live;
 
 use fliks_plugin_sdk::{HttpRequest, HttpResponse, Plugin};
 
@@ -16,6 +19,15 @@ impl Plugin for Trakt {
             return Err(format!("unknown job {name}"));
         }
         watched_sync::reconcile::<api::Trakt>()
+    }
+
+    fn scheduled(_key: String, payload: String, _attempt: u32) -> Result<(), String> {
+        live::call(&payload);
+        Ok(())
+    }
+
+    fn event(name: String, payload: String) {
+        live::event(&name, &payload);
     }
 
     fn http(req: HttpRequest) -> Result<HttpResponse, String> {

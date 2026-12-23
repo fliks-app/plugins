@@ -8,13 +8,16 @@ mod sync;
 
 pub use fliks_plugin_sdk::watched::WatchPlay;
 pub use routes::{api_key_router, device_router};
-pub use sync::{Sink, migrate, reconcile};
+pub use store::{link_auth, patch_state};
+pub use sync::{Sink, host_error, migrate, reconcile};
 
 use serde_json::Value;
 
 /// The tables `links` and `pending`; a plugin's manifest lists the secret keys of `links.auth` and
 /// `pending.deviceCode` under `database.secrets`.
 const MIGRATION: &str = include_str!("migration.sql");
+/// `links.state`: the user's `options`, the `cursors` a new link forgets, and what else the service keeps.
+const MIGRATION_STATE: &str = include_str!("migration_state.sql");
 
 pub type R<T> = Result<T, String>;
 
@@ -47,6 +50,10 @@ pub trait Service {
     const NAME: &'static str;
     /// Most plays sent in one `push` call.
     const PUSH_BATCH: u32 = 100;
+    /// The switches of the account card (`options` of the manifest page), off by default.
+    const OPTIONS: &'static [&'static str] = &[];
+    /// How long a play waits before it is pushed: the time a live call takes to log it first.
+    const SETTLE_MS: i64 = 0;
 
     /// Renews the credentials when they are about to expire; `true` when `auth` changed.
     fn refresh(_auth: &mut Value) -> R<bool> {
@@ -79,6 +86,15 @@ pub trait Service {
         resume: Option<&str>,
         sink: &mut Sink,
     ) -> R<Option<String>>;
+    /// The plays the service holds since `from_ms`, read right before a push; `None` compares with the plays
+    /// this run pulled.
+    fn held(_auth: &Value, _from_ms: i64) -> R<Option<Vec<WatchPlay>>> {
+        Ok(None)
+    }
+    /// What the service syncs beyond the history, after it; `state` is `links.state`.
+    fn extra(_user: u32, _auth: &Value, _state: &Value) -> R<()> {
+        Ok(())
+    }
     /// Adds plays to the service's history; the caller advances its cursor once this returns.
     fn push(auth: &Value, plays: &[WatchPlay]) -> R<()>;
 }

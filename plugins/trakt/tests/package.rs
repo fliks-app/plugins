@@ -16,7 +16,15 @@ fn the_plugin_packages_and_verifies() {
     let i = build::verify(&archive, vec![], build::MAX_WASM).unwrap();
     assert_eq!(
         i.manifest["scopes"],
-        serde_json::json!(["watched:read", "watched:write", "config:rw"])
+        serde_json::json!([
+            "watched:read",
+            "watched:write",
+            "ratings:read",
+            "ratings:write",
+            "watchlist:write",
+            "playback:live",
+            "config:rw"
+        ])
     );
     let wasm = std::fs::read(c.wasm_path()).unwrap();
     build::check_world(&wasm, false).unwrap();
