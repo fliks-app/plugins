@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.6.0](https://github.com/fliks-app/plugins/compare/download-v3.5.1...download-v3.6.0) (2026-12-27)
+
+
+### Features
+
+* **download:** follow transfers every ten seconds and state their end at once ([#341](https://github.com/fliks-app/plugins/issues/341)) ([6522a63](https://github.com/fliks-app/plugins/commit/6522a6304f69d3426fb87ace16b7732cf4f7958d))
+
 ## [3.5.1](https://github.com/fliks-app/plugins/compare/download-v3.5.0...download-v3.5.1) (2026-12-16)
 
 
