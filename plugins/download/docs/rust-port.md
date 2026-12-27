@@ -105,7 +105,8 @@ before percent-decoding each segment, first match wins, case-sensitive
 |---|---|---|---|
 | `SearchMissing` | `0 0-23/6 * * *` | `searchMissing(args.mediaIds?)` [ts:src/grab/scheduler.ts:39-68] | yes |
 | `RssSync` | `*/15 * * * *` | `rssSync()`: feeds, `releases.match`, then `acquisition-request` (no search or grab of its own) | yes |
-| `ImportCompleted` | `*/1 * * * *` | `poll()` [ts:src/grab/completion-poller.ts:159-230] | yes |
+| `ImportCompleted` | `*/10 * * * * *` (6 fields) | `poll()` [ts:src/grab/completion-poller.ts:159-230]; unknown torrents are looked up and a refused import retried once a minute, and nothing is asked of a client between two lookups while no transfer is open | yes |
+| `FollowTransfers` | `5-59/10 * * * * *` (6 fields) | `follow()`: states the queue while an import keeps `ImportCompleted` busy | no |
 | `CleanStalled` | `0 */5 * * * *` (6 fields) | `cleanStalled()` [ts:src/grab/completion-poller.ts:625-690] | yes |
 | `CleanSeeded` | `0 */5 * * * *` (6 fields) | `cleanSeeded()` [ts:src/grab/completion-poller.ts:734-775] | yes |
 

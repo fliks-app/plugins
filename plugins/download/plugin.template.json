@@ -252,9 +252,15 @@
     },
     {
       "name": "ImportCompleted",
-      "cron": "*/1 * * * *",
+      "cron": "*/10 * * * * *",
       "triggerable": true,
       "labelKey": "download.jobs.import_completed"
+    },
+    {
+      "name": "FollowTransfers",
+      "cron": "5-59/10 * * * * *",
+      "triggerable": false,
+      "labelKey": "download.jobs.follow_transfers"
     },
     {
       "name": "CleanStalled",
@@ -591,6 +597,7 @@
       "download.config.general.auto_acquisition_paused_hint": "No new release is grabbed on its own. Downloads in progress finish and are imported, and you can still grab a release yourself.",
       "download.jobs.rss_sync": "RSS sync",
       "download.jobs.import_completed": "Import completed downloads",
+      "download.jobs.follow_transfers": "Follow downloads during an import",
       "download.jobs.clean_stalled": "Clean stalled downloads",
       "download.jobs.clean_seeded": "Clean seeded downloads",
       "download.config.indexer_sources.title": "Indexer sources",
@@ -727,6 +734,7 @@
       "download.config.general.auto_acquisition_paused_hint": "Aucune release n’est plus récupérée d’elle-même. Les téléchargements en cours se terminent et sont importés, et vous pouvez toujours en récupérer une vous-même.",
       "download.jobs.rss_sync": "Synchronisation RSS",
       "download.jobs.import_completed": "Import des téléchargements terminés",
+      "download.jobs.follow_transfers": "Suivi des téléchargements pendant un import",
       "download.jobs.clean_stalled": "Nettoyage des torrents bloqués",
       "download.jobs.clean_seeded": "Nettoyage des torrents seedés",
       "download.config.indexer_sources.title": "Sources d’indexeurs",

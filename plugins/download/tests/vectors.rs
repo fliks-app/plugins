@@ -379,6 +379,18 @@ fn template_matches_the_published_manifest() {
         .as_array_mut()
         .unwrap()
         .retain(|j| j["name"] != "SearchMissing");
+    // Changed since: finished downloads are looked for every 10 s, and followed during an import.
+    new["jobs"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|j| j["name"] != "FollowTransfers");
+    for m in [&mut old, &mut new] {
+        for j in m["jobs"].as_array_mut().unwrap() {
+            if j["name"] == "ImportCompleted" {
+                j.as_object_mut().unwrap().remove("cron");
+            }
+        }
+    }
     for page in old["ui"]["configPages"].as_array_mut().unwrap() {
         if let Some(fields) = page.get_mut("fields").and_then(Value::as_array_mut) {
             // The stall restart settings went with the dead `search:<media>` call.
@@ -482,7 +494,7 @@ fn every_job_has_a_handler() {
         .iter()
         .map(|j| j["name"].as_str().unwrap())
         .collect();
-    assert_eq!(jobs.len(), 4);
+    assert_eq!(jobs.len(), 5);
     for j in jobs {
         assert!(
             fk_plugin_download::job_handler(j).is_some(),

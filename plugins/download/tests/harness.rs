@@ -20,6 +20,10 @@ const HASH: &str = "0123456789abcdef0123456789abcdef01234567";
 fn setup() -> Setup {
     let mut s = Setup::from_crate(env!("CARGO_MANIFEST_DIR"));
     s.network_internal = true;
+    // A test runs its jobs itself: a scheduled run in between would answer busy.
+    for job in s.template["jobs"].as_array_mut().unwrap() {
+        job["cron"] = json!("0 0 0 1 1 *");
+    }
     s
 }
 
@@ -2780,12 +2784,13 @@ async fn retry_import_rearms_only_a_failed_import_and_only_once() {
     let Some(h) = Harness::start(setup()).await else {
         return;
     };
+    let media = add_movie(&h, "Some Movie").await;
     let mut db = plugin_db(&h).await;
     let mut rx = h.st.hub.subscribe();
     let failed = async |db: &mut PgConnection| -> i64 {
         scalar_i64(
             db,
-            r#"INSERT INTO "download_history" ("sourceTitle", "quality", "status", "statusMessage") VALUES ('x', 'HD', 'import_failed', 'EACCES') RETURNING "id"::bigint"#,
+            &format!(r#"INSERT INTO "download_history" ("sourceTitle", "quality", "status", "statusMessage", "mediaId") VALUES ('x', 'HD', 'import_failed', 'EACCES', {media}) RETURNING "id"::bigint"#),
         )
         .await
     };
@@ -3044,6 +3049,11 @@ async fn an_import_core_refuses_is_failed_and_announced() {
     let mut db = plugin_db(&h).await;
     let (status, message) = status_of(&mut db, id).await;
     assert_eq!(status, "import_failed");
+    assert_eq!(
+        entries(&h, id).await[0].0,
+        "import_failed",
+        "stated by the same run"
+    );
     assert!(
         message
             .as_deref()
@@ -3055,6 +3065,25 @@ async fn an_import_core_refuses_is_failed_and_announced() {
             .any(|b| format!("{b:?}").contains("ImportFailed")),
         "no acquisition.failed reached the hub"
     );
+    h.finish().await;
+    let _ = std::fs::remove_dir_all(base);
+}
+
+/// The queue is followed between two polls while an import is under way, and only then.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_import_under_way_keeps_the_queue_followed() {
+    let Some((h, base, id, qbit)) = import_fixture("stated", true).await else {
+        return;
+    };
+    h.job("FollowTransfers", None).await.unwrap();
+    assert!(
+        qbit.hits_to("/api/v2/torrents/info").is_empty(),
+        "nothing to follow"
+    );
+    let mut db = plugin_db(&h).await;
+    exec(&mut db, format!(r#"UPDATE "download_history" SET "status" = 'importing', "importLeaseUntil" = now() + interval '1 hour' WHERE "id" = {id}"#)).await;
+    h.job("FollowTransfers", None).await.unwrap();
+    assert_eq!(entries(&h, id).await[0].0, "importing");
     h.finish().await;
     let _ = std::fs::remove_dir_all(base);
 }
@@ -3225,9 +3254,25 @@ async fn an_import_the_host_refuses_for_now_is_retried_then_failed() {
             .is_some_and(|m| m.contains("scene mapping")),
         "{message:?}"
     );
+    assert_eq!(
+        entries(&h, id).await[0].0,
+        "importing",
+        "its import is still to come"
+    );
     exec(
         &mut db,
         format!(r#"UPDATE "download_history" SET "retryLaterSince" = now() - interval '25 hours' WHERE "id" = {id}"#),
+    )
+    .await;
+    h.job("ImportCompleted", None).await.unwrap();
+    assert_eq!(
+        status_of(&mut db, id).await.0,
+        "grabbed",
+        "not tried on every tick"
+    );
+    exec(
+        &mut db,
+        format!(r#"UPDATE "download_history" SET "updatedAt" = now() - interval '1 minute' WHERE "id" = {id}"#),
     )
     .await;
     h.job("ImportCompleted", None).await.unwrap();
@@ -3487,8 +3532,8 @@ async fn a_book_is_acquired_from_want_to_import() {
             .unwrap();
     assert_eq!(editions, ["text"]);
 
-    // The core's queue saw the import start, then holds it as imported, once.
-    assert_eq!(queue_rows(&h).await[0].1, "importing");
+    // The run that imports states the end, and the core holds it once.
+    assert_eq!(queue_rows(&h).await[0].1, "imported");
     for _ in 0..2 {
         h.job("ImportCompleted", None).await.unwrap();
         let rows = queue_rows(&h).await;

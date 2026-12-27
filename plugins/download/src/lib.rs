@@ -37,6 +37,7 @@ pub fn job_handler(name: &str) -> Option<Job> {
     Some(match name {
         "RssSync" => |_| grab::rss_sync(),
         "ImportCompleted" => |_| poller::poll(),
+        "FollowTransfers" => |_| poller::follow(),
         "CleanStalled" => |_| poller::clean_stalled(),
         "CleanSeeded" => |_| poller::clean_seeded(),
         _ => return None,

@@ -1317,3 +1317,47 @@ pub mod state {
         .map(drop)
     }
 }
+
+/// The turn to state the queue, shared by every instance of the plugin.
+pub mod publishing {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// A turn is over well before this: past it, its instance died holding it.
+    const LEASE_SECS: u32 = 30;
+    const WAIT: Duration = Duration::from_secs(5);
+
+    pub struct Turn;
+
+    impl Drop for Turn {
+        fn drop(&mut self) {
+            if let Err(e) = exec(
+                r#"DELETE FROM "poller_state" WHERE "key" = 'publishing'"#,
+                &[],
+            ) {
+                warn!("queue turn not released: {e}");
+            }
+        }
+    }
+
+    /// Waits for the turn; an error when another instance keeps it.
+    pub fn take() -> R<Turn> {
+        let deadline = Instant::now() + WAIT;
+        let sql = format!(
+            r#"INSERT INTO "poller_state" ("key", "value") VALUES ('publishing', 'true')
+               ON CONFLICT ("key") DO UPDATE SET "updatedAt" = now()
+               WHERE "poller_state"."updatedAt" < now() - interval '{LEASE_SECS} seconds'"#
+        );
+        loop {
+            if exec(&sql, &[])? > 0 {
+                return Ok(Turn);
+            }
+            if Instant::now() >= deadline {
+                return Err(crate::error::Error::Other(
+                    "another snapshot is still being stated".into(),
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
