@@ -5,8 +5,7 @@ use crate::error::{Error, R};
 use crate::grab::{self, Manual, Stream};
 use crate::util::{Settings, js_number};
 use crate::{client, indexers, poller, sources};
-use fliks_plugin_sdk::bindings::fliks::plugin::types::{AcquisitionEvent, Family, Principal};
-use fliks_plugin_sdk::host;
+use fliks_plugin_sdk::bindings::fliks::plugin::types::{Family, Principal};
 use fliks_plugin_sdk::router::{Handler, Request, Response, Router};
 use serde_json::{Map, Value, json};
 use std::sync::LazyLock;
@@ -652,9 +651,7 @@ fn retry_import(r: &Request) -> R<Response> {
             )),
         };
     }
-    if let Err(e) = host::events_publish(&[AcquisitionEvent::QueueChanged]) {
-        warn!("queue-changed publish failed: {}", e.message);
-    }
+    poller::refresh("Queue");
     ok(json!({}))
 }
 
@@ -693,9 +690,7 @@ fn manual_import(r: &Request) -> R<Response> {
             Some(&row.status),
         ));
     }
-    if let Err(e) = host::events_publish(&[AcquisitionEvent::QueueChanged]) {
-        warn!("queue-changed publish failed: {}", e.message);
-    }
+    poller::refresh("Queue");
     ok(json!({}))
 }
 

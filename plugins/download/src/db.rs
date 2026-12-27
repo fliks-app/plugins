@@ -1129,12 +1129,13 @@ pub mod history {
     /// How long an import the host refuses for now is retried before it fails.
     pub const RETRY_LATER_CAP_HOURS: u32 = 24;
 
-    pub fn mark_importing(id: i64) -> R<()> {
+    /// False when the row ended meanwhile (removed or replaced by the user).
+    pub fn mark_importing(id: i64) -> R<bool> {
         exec(
-            r#"UPDATE "download_history" SET "status" = 'importing', "importLeaseUntil" = now() + interval '35 minutes', "updatedAt" = now() WHERE "id" = $1"#,
+            r#"UPDATE "download_history" SET "status" = 'importing', "importLeaseUntil" = now() + interval '35 minutes', "updatedAt" = now() WHERE "id" = $1 AND "status" IN ('grabbed', 'warning')"#,
             &[int(id)],
         )
-        .map(drop)
+        .map(|n| n > 0)
     }
 
     /// Notes a refusal to retry later; true once the first one is over `RETRY_LATER_CAP_HOURS` old.
@@ -1315,5 +1316,56 @@ pub mod state {
             &[text(key)],
         )
         .map(drop)
+    }
+}
+
+/// The turn to state the queue, shared by every instance of the plugin.
+pub mod publishing {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// A turn is over well before this: past it, its instance died holding it.
+    const LEASE_SECS: u32 = 30;
+    const WAIT: Duration = Duration::from_secs(5);
+
+    /// Holds when the turn was taken: one taken over since is not ours to end.
+    pub struct Turn(String);
+
+    impl Drop for Turn {
+        fn drop(&mut self) {
+            if let Err(e) = exec(
+                r#"DELETE FROM "poller_state" WHERE "key" = 'publishing' AND "updatedAt"::text = $1"#,
+                &[text(&self.0)],
+            ) {
+                warn!("queue turn not released: {e}");
+            }
+        }
+    }
+
+    #[derive(Deserialize)]
+    struct Taken {
+        at: String,
+    }
+
+    /// Waits for the turn; an error when another instance keeps it.
+    pub fn take() -> R<Turn> {
+        let deadline = Instant::now() + WAIT;
+        let sql = format!(
+            r#"INSERT INTO "poller_state" ("key", "value") VALUES ('publishing', 'true')
+               ON CONFLICT ("key") DO UPDATE SET "updatedAt" = now()
+               WHERE "poller_state"."updatedAt" < now() - interval '{LEASE_SECS} seconds'
+               RETURNING "updatedAt"::text AS "at""#
+        );
+        loop {
+            if let Some(t) = first::<Taken>(&sql, &[])? {
+                return Ok(Turn(t.at));
+            }
+            if Instant::now() >= deadline {
+                return Err(crate::error::Error::Other(
+                    "another snapshot is still being stated".into(),
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }

@@ -1,10 +1,10 @@
-//! `ImportCompleted`, `CleanStalled`, `CleanSeeded` and the queue snapshot they report to the core.
+//! `ImportCompleted`, `FollowTransfers`, `CleanStalled`, `CleanSeeded` and the queue snapshot they report to the core.
 
 use crate::client::{self, Torrent, TorrentFile};
 use crate::config;
 use crate::db::{
     DownloadClientRow, HistoryRow, blocklist, clients, core_refs, history, indexer_stats, indexers,
-    release_refs, reports, stalled,
+    publishing, release_refs, reports, stalled,
 };
 use crate::error::{Error, R};
 use crate::grab::{
@@ -43,8 +43,24 @@ const REFUSED_MEDIA_EXTS: [&str; 8] = [
 const ORPHAN_GRACE_MS: i64 = 5 * 60_000;
 const ORPHAN_STATUS_MESSAGE: &str = "Torrent no longer present in download client";
 const RESOLVE_BATCH: usize = 50;
-/// Ingest takes up to 30 min: no new import starts with less left of the job's hour.
+/// Ingest takes up to 30 min: no new import starts with less left to state its end.
 const IMPORT_MIN_LEFT: Duration = Duration::from_secs(32 * 60);
+
+/// Unknown torrents are looked up this often, and an import that could not run is tried again after as long.
+const SLOW_ROUND: Duration = Duration::from_secs(55);
+static LAST_MATCH: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Whether unknown torrents are due for a lookup; true at most once per `SLOW_ROUND`.
+fn match_due() -> bool {
+    let Ok(mut last) = LAST_MATCH.lock() else {
+        return true;
+    };
+    let due = last.is_none_or(|t| t.elapsed() >= SLOW_ROUND);
+    if due {
+        *last = Some(Instant::now());
+    }
+    due
+}
 
 /// Log dedupe across ticks of a job instance; a re-created instance logs the line again.
 static UNIDENTIFIED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
@@ -361,6 +377,8 @@ fn build_queue(all: &[Held]) -> R<Vec<QueueEntry>> {
         let state = match row.status.as_str() {
             "importing" => QueueState::Importing,
             "import_failed" => QueueState::ImportFailed,
+            // Downloaded: its import is next. One put off (its message says why) can still be replaced.
+            _ if t.is_some_and(at_rest) && row.status_message.is_none() => QueueState::Importing,
             _ if t.is_some() => queue_state(client::progress_state(&t.expect("live").state)),
             // Never reached a client: that is what queued means.
             _ if row.torrent_hash.as_deref().is_none_or(str::is_empty) => QueueState::Queued,
@@ -399,9 +417,26 @@ fn build_queue(all: &[Held]) -> R<Vec<QueueEntry>> {
 }
 
 /// States the whole queue to the core; the rows of a client that did not answer stay listed as stalled.
+/// One snapshot at a time: an older one landing last would reopen a row that just ended.
 fn publish_queue(all: &[Held]) -> R<()> {
+    let _turn = publishing::take()?;
     if let Err(e) = host::queue_set(&build_queue(all)?) {
         warn!("Import: queue publish failed: {}", e.message);
+    }
+    Ok(())
+}
+
+/// States the queue as the clients and the rows are now.
+pub fn refresh(context: &str) {
+    if let Err(e) = fetch_all().and_then(|(all, _)| publish_queue(&all)) {
+        warn!("{context}: queue publish failed: {e}");
+    }
+}
+
+/// Keeps the other transfers moving while `ImportCompleted` is busy with an import.
+pub fn follow() -> R<()> {
+    if !history::by_statuses(&["importing"])?.is_empty() {
+        refresh("Transfers");
     }
     Ok(())
 }
@@ -422,7 +457,7 @@ fn reached(all: &[Held], hash: &str, expect: Outcome) -> bool {
 /// Waits (up to 4 s) for the client to reflect a control, then states the queue.
 pub fn settle_and_publish(row: &HistoryRow, expect: Outcome) -> R<()> {
     let Some(hash) = row.torrent_hash.as_deref() else {
-        return Ok(());
+        return fetch_all().and_then(|(all, _)| publish_queue(&all));
     };
     let deadline = Instant::now() + Duration::from_secs(4);
     loop {
@@ -472,27 +507,44 @@ fn at_rest(t: &Torrent) -> bool {
         || ["seeding", "stalledUP", "stoppedUP"].contains(&t.state.as_str())
 }
 
+/// An import that could not run (its message says why) is not tried again on every tick.
+fn waits(row: &HistoryRow) -> bool {
+    row.status_message.is_some()
+        && parse_date_ms(&row.updated_at)
+            .is_some_and(|at| now_ms() - at < SLOW_ROUND.as_millis() as i64)
+}
+
 pub fn poll() -> R<()> {
     let swept = history::sweep_import_leases()?;
     if swept > 0 {
         warn!("Import: {swept} importing entries outlived their lease — re-armed as grabbed");
+    }
+    let match_due = match_due();
+    if !match_due && history::by_statuses(&["grabbed", "importing"])?.is_empty() {
+        return Ok(());
     }
     let enabled: Vec<DownloadClientRow> = clients::list_enabled()?
         .into_iter()
         .filter(client::supports)
         .collect();
     if enabled.is_empty() {
-        warn!("Import: no enabled download client found");
+        if match_due {
+            warn!("Import: no enabled download client found");
+        }
         return publish_queue(&[]);
     }
     let (all, all_ok) = fetch_all()?;
-    auto_match(&all)?;
+    if match_due {
+        auto_match(&all)?;
+    }
     let mut grabbed = history::by_statuses(&["grabbed", "failed", "import_failed", "warning"])?;
     let importing = history::by_statuses(&["importing"])?;
     if all_ok {
         reconcile(&all, &grabbed, &importing)?;
     }
-    publish_queue(&all)?;
+    if let Err(e) = publish_queue(&all) {
+        warn!("Import: queue publish failed: {e}");
+    }
 
     let completed: Vec<&Held> = all.iter().filter(|h| at_rest(&h.t)).collect();
     if completed.is_empty() {
@@ -507,7 +559,10 @@ pub fn poll() -> R<()> {
         if row.status != "grabbed" && row.status != "warning" {
             continue;
         }
-        if Duration::from_millis(host::deadline_remaining_ms()) < IMPORT_MIN_LEFT {
+        if waits(&row) {
+            continue;
+        }
+        if crate::net::budget().remaining() < IMPORT_MIN_LEFT {
             info!(
                 "Import: too little of the job left to start another ingest, the next tick continues"
             );
@@ -523,12 +578,14 @@ pub fn poll() -> R<()> {
             history::set_status(&[row.id], "grabbed", Some(message))?;
             continue;
         };
-        let run = || {
-            history::mark_importing(row.id)?;
-            publish_queue(&all)?;
-            process_one(&row, &held.t, client)
-        };
-        match run() {
+        if !history::mark_importing(row.id)? {
+            continue;
+        }
+        // A retry is stated once it ran: most are put off again at once.
+        if row.status_message.is_none() {
+            refresh("Import");
+        }
+        match process_one(&row, &held.t, client) {
             Ok(()) => imported += 1,
             Err(e) if e.is_unknown_outcome() => {
                 warn!(
@@ -549,6 +606,7 @@ pub fn poll() -> R<()> {
                 publish_failed(&row, &e.to_string());
             }
         }
+        refresh("Import");
     }
     if imported > 0 {
         info!(
@@ -1344,6 +1402,23 @@ fn import(
 
 /// Drops rows whose core ids are gone, then removes stalled downloads and publishes `stalled-removed` for each.
 pub fn clean_stalled() -> R<()> {
+    let mut removed = vec![];
+    let done = remove_stalled(&mut removed);
+    if removed.is_empty() {
+        return done;
+    }
+    // The queue first: the event starts a new search, which an open row would block as in flight.
+    refresh("StalledCleanup");
+    if let Err(e) = host::events_publish(&removed) {
+        warn!(
+            "StalledCleanup: failed to publish acquisition.stalled.removed: {}",
+            e.message
+        );
+    }
+    done
+}
+
+fn remove_stalled(removed: &mut Vec<AcquisitionEvent>) -> R<()> {
     if let Err(e) = core_refs::prune() {
         warn!("CleanStalled: pruning rows of deleted core ids failed: {e}");
     }
@@ -1406,16 +1481,10 @@ pub fn clean_stalled() -> R<()> {
             }
             auto_blocklist(&row, "Auto-blocklist: stalled torrent");
             history::mark_failed(row.id, "Stalled — removed by stalled-download cleanup")?;
-            let ev = AcquisitionEvent::StalledRemoved(StalledRemoved {
+            removed.push(AcquisitionEvent::StalledRemoved(StalledRemoved {
                 media_id: row.media_id.map(|m| m as u32),
                 title: row.source_title.clone(),
-            });
-            if let Err(e) = host::events_publish(&[ev]) {
-                warn!(
-                    "StalledCleanup: failed to publish acquisition.stalled.removed: {}",
-                    e.message
-                );
-            }
+            }));
         }
     }
     remember(&UNTRACKED, untracked);

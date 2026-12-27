@@ -37,6 +37,7 @@ pub fn job_handler(name: &str) -> Option<Job> {
     Some(match name {
         "RssSync" => |_| grab::rss_sync(),
         "ImportCompleted" => |_| poller::poll(),
+        "FollowTransfers" => |_| poller::follow(),
         "CleanStalled" => |_| poller::clean_stalled(),
         "CleanSeeded" => |_| poller::clean_seeded(),
         _ => return None,
@@ -69,6 +70,8 @@ impl Plugin for Download {
         if !applied.is_empty() {
             info!("migrations applied: {}", applied.join(", "));
         }
+        // A stop drops a running call, its turn with it.
+        db::state::delete("publishing").map_err(text)?;
         let swept = db::history::sweep_import_leases().map_err(text)?;
         if swept > 0 {
             warn!("Import: {swept} importing entries outlived their lease — re-armed as grabbed");
