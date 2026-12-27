@@ -43,7 +43,7 @@ const REFUSED_MEDIA_EXTS: [&str; 8] = [
 const ORPHAN_GRACE_MS: i64 = 5 * 60_000;
 const ORPHAN_STATUS_MESSAGE: &str = "Torrent no longer present in download client";
 const RESOLVE_BATCH: usize = 50;
-/// Ingest takes up to 30 min: no new import starts with less left of the job's hour.
+/// Ingest takes up to 30 min: no new import starts with less left to state its end.
 const IMPORT_MIN_LEFT: Duration = Duration::from_secs(32 * 60);
 
 /// Unknown torrents are looked up this often, and an import that could not run is tried again after as long.
@@ -377,8 +377,8 @@ fn build_queue(all: &[Held]) -> R<Vec<QueueEntry>> {
         let state = match row.status.as_str() {
             "importing" => QueueState::Importing,
             "import_failed" => QueueState::ImportFailed,
-            // Downloaded: its import is next, whatever the client does with the torrent now.
-            _ if t.is_some_and(at_rest) => QueueState::Importing,
+            // Downloaded: its import is next. One put off (its message says why) can still be replaced.
+            _ if t.is_some_and(at_rest) && row.status_message.is_none() => QueueState::Importing,
             _ if t.is_some() => queue_state(client::progress_state(&t.expect("live").state)),
             // Never reached a client: that is what queued means.
             _ if row.torrent_hash.as_deref().is_none_or(str::is_empty) => QueueState::Queued,
@@ -457,7 +457,7 @@ fn reached(all: &[Held], hash: &str, expect: Outcome) -> bool {
 /// Waits (up to 4 s) for the client to reflect a control, then states the queue.
 pub fn settle_and_publish(row: &HistoryRow, expect: Outcome) -> R<()> {
     let Some(hash) = row.torrent_hash.as_deref() else {
-        return Ok(());
+        return fetch_all().and_then(|(all, _)| publish_queue(&all));
     };
     let deadline = Instant::now() + Duration::from_secs(4);
     loop {
@@ -528,7 +528,9 @@ pub fn poll() -> R<()> {
         .filter(client::supports)
         .collect();
     if enabled.is_empty() {
-        warn!("Import: no enabled download client found");
+        if match_due {
+            warn!("Import: no enabled download client found");
+        }
         return publish_queue(&[]);
     }
     let (all, all_ok) = fetch_all()?;
@@ -540,7 +542,9 @@ pub fn poll() -> R<()> {
     if all_ok {
         reconcile(&all, &grabbed, &importing)?;
     }
-    publish_queue(&all)?;
+    if let Err(e) = publish_queue(&all) {
+        warn!("Import: queue publish failed: {e}");
+    }
 
     let completed: Vec<&Held> = all.iter().filter(|h| at_rest(&h.t)).collect();
     if completed.is_empty() {
@@ -558,7 +562,7 @@ pub fn poll() -> R<()> {
         if waits(&row) {
             continue;
         }
-        if Duration::from_millis(host::deadline_remaining_ms()) < IMPORT_MIN_LEFT {
+        if crate::net::budget().remaining() < IMPORT_MIN_LEFT {
             info!(
                 "Import: too little of the job left to start another ingest, the next tick continues"
             );
@@ -574,12 +578,14 @@ pub fn poll() -> R<()> {
             history::set_status(&[row.id], "grabbed", Some(message))?;
             continue;
         };
-        let run = || {
-            history::mark_importing(row.id)?;
+        if !history::mark_importing(row.id)? {
+            continue;
+        }
+        // A retry is stated once it ran: most are put off again at once.
+        if row.status_message.is_none() {
             refresh("Import");
-            process_one(&row, &held.t, client)
-        };
-        match run() {
+        }
+        match process_one(&row, &held.t, client) {
             Ok(()) => imported += 1,
             Err(e) if e.is_unknown_outcome() => {
                 warn!(

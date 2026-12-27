@@ -70,6 +70,8 @@ impl Plugin for Download {
         if !applied.is_empty() {
             info!("migrations applied: {}", applied.join(", "));
         }
+        // A stop drops a running call, its turn with it.
+        db::state::delete("publishing").map_err(text)?;
         let swept = db::history::sweep_import_leases().map_err(text)?;
         if swept > 0 {
             warn!("Import: {swept} importing entries outlived their lease — re-armed as grabbed");

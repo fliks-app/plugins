@@ -2948,10 +2948,27 @@ async fn the_poller_states_every_transfer_to_the_core() {
 
     assert_eq!(act(&h, "remove", live).await.status, 200);
     assert_eq!(entries(&h, live).await[0].0, "removed");
+    let other = open_row(&mut db, media).await;
     h.job("ImportCompleted", None).await.unwrap();
+    assert_eq!(entries(&h, other).await[0].0, "queued", "a queue is stated");
     assert_eq!(entries(&h, live).await.len(), 1);
     assert_eq!(entries(&h, withdrawn).await, []);
+    // A grab that never reached a client leaves at once too.
+    assert_eq!(act(&h, "remove", other).await.status, 200);
+    assert_eq!(entries(&h, other).await[0].0, "removed");
     h.finish().await;
+}
+
+/// A grab no client holds yet: it keeps the queue stated.
+async fn open_row(db: &mut sqlx::PgConnection, media: i64) -> i64 {
+    scalar_i64(
+        db,
+        format!(
+            r#"INSERT INTO "download_history" ("sourceTitle", "quality", "status", "mediaId", "grabSource")
+               VALUES ('Unrelated.Release', 'HD', 'grabbed', {media}, 'rss') RETURNING "id"::bigint"#
+        ),
+    )
+    .await
 }
 
 /// A qBittorrent whose one finished torrent `name` (holding `files`) is there from the start, or
@@ -3256,8 +3273,8 @@ async fn an_import_the_host_refuses_for_now_is_retried_then_failed() {
     );
     assert_eq!(
         entries(&h, id).await[0].0,
-        "importing",
-        "its import is still to come"
+        "active",
+        "an import put off can still be replaced"
     );
     exec(
         &mut db,
@@ -3534,10 +3551,12 @@ async fn a_book_is_acquired_from_want_to_import() {
 
     // The run that imports states the end, and the core holds it once.
     assert_eq!(queue_rows(&h).await[0].1, "imported");
+    let other = open_row(&mut db, media).await;
     for _ in 0..2 {
         h.job("ImportCompleted", None).await.unwrap();
+        assert_eq!(entries(&h, other).await[0].0, "queued", "a queue is stated");
         let rows = queue_rows(&h).await;
-        assert_eq!((rows.len(), rows[0].1.as_str()), (1, "imported"));
+        assert_eq!(rows.iter().filter(|r| r.1 == "imported").count(), 1);
     }
     h.finish().await;
     let _ = std::fs::remove_dir_all(base);
