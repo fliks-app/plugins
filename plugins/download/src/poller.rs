@@ -1344,6 +1344,25 @@ fn import(
 
 /// Drops rows whose core ids are gone, then removes stalled downloads and publishes `stalled-removed` for each.
 pub fn clean_stalled() -> R<()> {
+    let mut removed = vec![];
+    let done = remove_stalled(&mut removed);
+    if removed.is_empty() {
+        return done;
+    }
+    // The queue first: the event starts a new search, which an open row would block as in flight.
+    if let Err(e) = fetch_all().and_then(|(all, _)| publish_queue(&all)) {
+        warn!("StalledCleanup: queue publish failed: {e}");
+    }
+    if let Err(e) = host::events_publish(&removed) {
+        warn!(
+            "StalledCleanup: failed to publish acquisition.stalled.removed: {}",
+            e.message
+        );
+    }
+    done
+}
+
+fn remove_stalled(removed: &mut Vec<AcquisitionEvent>) -> R<()> {
     if let Err(e) = core_refs::prune() {
         warn!("CleanStalled: pruning rows of deleted core ids failed: {e}");
     }
@@ -1406,16 +1425,10 @@ pub fn clean_stalled() -> R<()> {
             }
             auto_blocklist(&row, "Auto-blocklist: stalled torrent");
             history::mark_failed(row.id, "Stalled — removed by stalled-download cleanup")?;
-            let ev = AcquisitionEvent::StalledRemoved(StalledRemoved {
+            removed.push(AcquisitionEvent::StalledRemoved(StalledRemoved {
                 media_id: row.media_id.map(|m| m as u32),
                 title: row.source_title.clone(),
-            });
-            if let Err(e) = host::events_publish(&[ev]) {
-                warn!(
-                    "StalledCleanup: failed to publish acquisition.stalled.removed: {}",
-                    e.message
-                );
-            }
+            }));
         }
     }
     remember(&UNTRACKED, untracked);

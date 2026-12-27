@@ -1796,6 +1796,9 @@ async fn a_stalled_shared_torrent_leaves_the_client_with_its_last_open_row() {
         h.job("CleanStalled", None).await.unwrap();
         assert_eq!(status_of(&mut db, row).await.0, "failed", "row {row}");
         assert_eq!(qbit.hits_to("/api/v2/torrents/delete").len(), deletes);
+        let told = queue_rows(&h).await;
+        let told = told.iter().find(|r| r.0.starts_with(&format!("{row}-")));
+        assert_eq!(told.map(|r| r.1.as_str()), Some("failed"), "row {row}");
     }
     h.finish().await;
 }
