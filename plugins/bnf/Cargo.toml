@@ -12,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 provider-common = { path = "../../crates/provider-common" }
 fliks-plugin-sdk = { workspace = true }
 fliks-plugin-sdk-provider = { workspace = true }
-quick-xml = "0.42"
+quick-xml = "0.43"
 regex = "1"
 serde_json = "1"
 url = "2"
