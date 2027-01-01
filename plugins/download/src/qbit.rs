@@ -27,9 +27,17 @@ fn login(base: &str, s: &Settings, timeout: Duration) -> R<String> {
         timeout,
     )
     .map_err(client_err)?;
+    session(&res)
+}
+
+fn session(res: &Resp) -> R<String> {
     let cookies = res.all("set-cookie");
     if cookies.is_empty() || res.text() == "Fails." {
-        return Err(client::auth_failed());
+        // Anything but these comes from a proxy or another server, not from a refused login.
+        return Err(match res.status {
+            200..300 | 401 | 403 => client::auth_failed(),
+            s => client_err(format!("HTTP {s}")),
+        });
     }
     Ok(cookies
         .iter()
@@ -162,10 +170,7 @@ pub fn torrents(c: &DownloadClientRow) -> (bool, Vec<Torrent>) {
     let cookie = match login(&base, &c.settings, T15) {
         Ok(k) => k,
         Err(e) => {
-            warn!(
-                "getTorrentsResult: auth failed for client \"{}\": {e}",
-                c.name
-            );
+            warn!("getTorrentsResult: login to \"{}\" failed: {e}", c.name);
             return (false, vec![]);
         }
     };
@@ -192,12 +197,7 @@ pub fn torrents(c: &DownloadClientRow) -> (bool, Vec<Torrent>) {
 pub fn files(c: &DownloadClientRow, hash: &str) -> Option<Vec<TorrentFile>> {
     let base = client::base_url(&c.settings)?;
     let cookie = login(&base, &c.settings, T15)
-        .inspect_err(|e| {
-            warn!(
-                "getTorrentFilesResult: auth failed for client \"{}\": {e}",
-                c.name
-            )
-        })
+        .inspect_err(|e| warn!("getTorrentFilesResult: login to \"{}\" failed: {e}", c.name))
         .ok()?;
     let url = format!(
         "{base}/api/v2/torrents/files?hash={}",
@@ -364,6 +364,19 @@ mod tests {
         assert_eq!(
             json_array::<Torrent>(&resp(403, "[]")).map(|v| v.len()),
             None
+        );
+    }
+
+    #[test]
+    fn only_a_refused_login_is_an_auth_failure() {
+        let err = |status, body| session(&resp(status, body)).unwrap_err().to_string();
+        let refused = client::auth_failed().to_string();
+        assert_eq!(err(200, "Fails."), refused);
+        assert_eq!(err(401, ""), refused);
+        assert_eq!(err(403, ""), refused);
+        assert_eq!(
+            err(502, "<html>"),
+            "could not reach the download client: HTTP 502"
         );
     }
 }

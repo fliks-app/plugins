@@ -811,6 +811,44 @@ async fn import_leases_rearm_only_expired_rows() {
     h.finish().await;
 }
 
+/// The address of a web page (the indexer manager itself) instead of an indexer's feed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_web_page_is_not_an_indexer() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let page = Stub::start(|_, _, _| (200, vec![], b"<!DOCTYPE html><html></html>".to_vec()));
+    route(&h, "manager.test", "10.77.0.1", 80, &page);
+    let settings = json!({ "baseUrl": "http://manager.test", "apiKey": "k" });
+
+    let b = json!({ "implementation": "torznab", "settings": settings });
+    let r = h.proxy("POST", "/indexers/test-connection", Some(&b)).await;
+    assert_eq!(
+        body(&r),
+        json!({ "ok": false, "messageKey": "download.indexers.test.unexpected_response" })
+    );
+
+    let b = json!({ "name": "m", "implementation": "torznab", "settings": settings });
+    let r = h.proxy("POST", "/indexers", Some(&b)).await;
+    assert_eq!(r.status, 201, "{:?}", body(&r));
+    until("the refused caps", MAX, async || {
+        scalar_i64(
+            &mut plugin_db(&h).await,
+            r#"SELECT count(*) FROM "indexer_throttle" WHERE "cooldownDetail" = 'not a Torznab indexer'"#,
+        )
+        .await
+            == 1
+    })
+    .await;
+    let probed = scalar_i64(
+        &mut plugin_db(&h).await,
+        r#"SELECT count(*) FROM "indexers" WHERE "capsProbedAt" IS NOT NULL"#,
+    )
+    .await;
+    assert_eq!(probed, 0);
+    h.finish().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_indexer_save_probes_its_caps_once() {
     let Some(h) = Harness::start(setup()).await else {

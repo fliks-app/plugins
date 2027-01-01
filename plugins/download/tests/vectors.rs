@@ -432,6 +432,7 @@ fn template_matches_the_published_manifest() {
                 || k.starts_with("download.config.stall.auto_restart")
                 || k.starts_with("download.config.stall.include_manual_grabs")
                 || k == "download.jobs.search_missing"
+                || k == "download.indexers.test.unexpected_response"
                 || k == "download.description";
             if removed || k.starts_with("download.media.") || k.starts_with("download.group.") {
                 continue;
