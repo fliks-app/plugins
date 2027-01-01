@@ -510,7 +510,9 @@ pub async fn refresh_caps(ix: &mut IndexerRow, round: Round) -> Result<(), Lapse
             return Ok(());
         }
     };
-    if let Some(err) = torznab_error(&body) {
+    // Any web page answers 200: read as caps, it would be an indexer that never finds anything.
+    let not_caps = || (!CAPS_TAG.is_match(&body)).then(|| "not a Torznab indexer".to_owned());
+    if let Some(err) = torznab_error(&body).or_else(not_caps) {
         throttle::notify_failure(ix, &err);
         warn!("[{}] caps refused: {err}", ix.name);
         return Ok(());
