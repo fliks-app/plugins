@@ -463,7 +463,7 @@ async fn start_migrates_and_routes_answer() {
         return;
     };
     let mut db = plugin_db(&h).await;
-    assert_eq!(ledger(&mut db).await.len(), 18);
+    assert_eq!(ledger(&mut db).await.len(), 19);
     assert!(h.health().await.unwrap().ok);
     for p in ["/indexers", "/indexer-sources", "/download-clients"] {
         let r = h.proxy("GET", &format!("{p}/implementations"), None).await;
@@ -597,12 +597,12 @@ async fn an_adopted_ledger_runs_only_the_new_migrations() {
     let ix = add_indexer(&mut db, "old", json!({})).await;
     h.restart().await;
     until("the re-run migrations", MAX, async || {
-        ledger(&mut plugin_db(&h).await).await.len() == 18
+        ledger(&mut plugin_db(&h).await).await.len() == 19
     })
     .await;
     assert!(logged(
         &h,
-        "migrations applied: 0009_indexer_throttle, 0010_poller_state, 0011_download_history_import_lease, 0012_item_history, 0013_indexer_caps_books, 0014_download_history_family, 0015_download_history_retry_later, 0016_release_refs, 0017_import_reports, 0018_indexer_caps_reprobe"
+        "migrations applied: 0009_indexer_throttle, 0010_poller_state, 0011_download_history_import_lease, 0012_item_history, 0013_indexer_caps_books, 0014_download_history_family, 0015_download_history_retry_later, 0016_release_refs, 0017_import_reports, 0018_indexer_caps_reprobe, 0019_indexer_outage"
     ));
     let backfilled = scalar_i64(
         &mut db,
@@ -4358,4 +4358,307 @@ async fn a_torrent_without_any_media_file_is_removed_and_blocklisted() {
     assert_eq!(blocked, 1);
     h.finish().await;
     let _ = std::fs::remove_dir_all(base);
+}
+
+/// The plugin issues open after an evaluation of the core's health checks: their key and text.
+async fn alerts(h: &Harness) -> Vec<(String, String)> {
+    fliks_plugin_sdk::harness::fliks_server::health::run(&h.st)
+        .await
+        .unwrap();
+    sqlx::query_as(
+        r#"SELECT "key", "params"->>'text' FROM health_checks WHERE "code" = 'plugin_issue' ORDER BY "key""#,
+    )
+    .fetch_all(&h.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_client_down_for_minutes_is_an_alert_until_it_answers() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let up = Arc::new(Mutex::new(false));
+    let state = up.clone();
+    let proxy = Stub::start(move |_, target, _| {
+        if !*state.lock().unwrap() {
+            return (502, vec![], vec![]);
+        }
+        match target.split('?').next().unwrap_or("") {
+            "/api/v2/auth/login" => (
+                200,
+                vec![("set-cookie", "SID=s; path=/".into())],
+                b"Ok.".to_vec(),
+            ),
+            "/api/v2/torrents/info" => (200, vec![], b"[]".to_vec()),
+            _ => (404, vec![], vec![]),
+        }
+    });
+    let client = add_qbit(&h, &proxy).await;
+    let media = add_movie(&h, "Some Movie").await;
+    let mut db = plugin_db(&h).await;
+    // An open row keeps every run of the job polling.
+    open_row(&mut db, media).await;
+    h.job("ImportCompleted", None).await.unwrap();
+    assert!(alerts(&h).await.is_empty(), "one missed poll says nothing");
+
+    exec(
+        &mut db,
+        format!(
+            r#"UPDATE "poller_state" SET "value" = jsonb_set("value", '{{{client},since}}', '0') WHERE "key" = 'client_outages'"#
+        ),
+    )
+    .await;
+    h.job("ImportCompleted", None).await.unwrap();
+    let down = [(
+        format!("issue:fliks.download:client:{client}"),
+        "Download client qb is unavailable".to_owned(),
+    )];
+    assert_eq!(alerts(&h).await, down);
+
+    h.set_config("alert_when_down", Some("false")).await;
+    h.job("ImportCompleted", None).await.unwrap();
+    assert!(alerts(&h).await.is_empty(), "turned off");
+    h.set_config("alert_when_down", None).await;
+    h.job("ImportCompleted", None).await.unwrap();
+    assert_eq!(alerts(&h).await, down);
+
+    *up.lock().unwrap() = true;
+    h.job("ImportCompleted", None).await.unwrap();
+    assert!(alerts(&h).await.is_empty(), "it answers again");
+    h.finish().await;
+}
+
+/// One indexer answering what the returned handle holds, and an open row so that every run of the job polls.
+async fn failing_indexer(h: &Harness) -> (i64, Arc<Mutex<Reply>>, Stub) {
+    let reply: Arc<Mutex<Reply>> = Arc::new(Mutex::new((502, vec![], vec![])));
+    let answer = reply.clone();
+    let tracker = Stub::start(move |_, _, _| answer.lock().unwrap().clone());
+    route(h, "tracker.test", "10.77.0.3", 80, &tracker);
+    let qbit = fake_qbit();
+    add_qbit(h, &qbit).await;
+    let mut db = plugin_db(h).await;
+    let id = add_indexer(
+        &mut db,
+        "a",
+        json!({ "baseUrl": "http://tracker.test/api", "apiKey": "k" }),
+    )
+    .await;
+    exec(&mut db, r#"INSERT INTO "download_history" ("sourceTitle", "quality", "status") VALUES ('x', 'q', 'grabbed')"#).await;
+    drop(qbit);
+    (id, reply, tracker)
+}
+
+/// Ends the cooldown, and puts the last failure far enough for the next one to count.
+async fn end_cooldown(h: &Harness) {
+    exec(
+        &mut plugin_db(h).await,
+        r#"UPDATE "indexer_throttle" SET "cooldownUntil" = NULL, "nextAllowedAt" = NULL, "outageAt" = "outageAt" - interval '1 hour'"#,
+    )
+    .await;
+}
+
+/// `n` feed reads, each once the cooldown of the one before is over, then whether the indexers are alerted.
+async fn feeds_then_alert(h: &Harness, n: usize) -> bool {
+    for _ in 0..n {
+        end_cooldown(h).await;
+        h.job("RssSync", None).await.unwrap();
+    }
+    h.job("ImportCompleted", None).await.unwrap();
+    alerts(h)
+        .await
+        .iter()
+        .any(|a| a.0 == "issue:fliks.download:indexers")
+}
+
+const BAD_KEY: &str = r#"<?xml version="1.0"?><error code="100" description="Invalid API Key"/>"#;
+
+fn ok_body(b: &str) -> Reply {
+    (200, vec![], b.as_bytes().to_vec())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_rate_limit_is_never_an_outage() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let (_, reply, tracker) = failing_indexer(&h).await;
+    *reply.lock().unwrap() = (429, vec![], vec![]);
+    assert!(!feeds_then_alert(&h, 4).await, "no Retry-After");
+    assert_eq!(tracker.hits_to("/api").len(), 4, "every read reached it");
+    *reply.lock().unwrap() = (429, vec![("retry-after", "60".into())], vec![]);
+    assert!(!feeds_then_alert(&h, 4).await);
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_outage_stays_open_through_a_retry_after() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let (_, reply, _tracker) = failing_indexer(&h).await;
+    assert!(!feeds_then_alert(&h, 2).await);
+    assert!(feeds_then_alert(&h, 1).await);
+    *reply.lock().unwrap() = (503, vec![("retry-after", "60".into())], vec![]);
+    assert!(feeds_then_alert(&h, 1).await, "unavailable is not back");
+    *reply.lock().unwrap() = ok_body(EMPTY_FEED);
+    assert!(!feeds_then_alert(&h, 1).await);
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_key_or_a_login_page_is_an_outage() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let (_, reply, _tracker) = failing_indexer(&h).await;
+    for bad in [BAD_KEY, "<html><body>Log in</body></html>"] {
+        *reply.lock().unwrap() = ok_body(bad);
+        assert!(!feeds_then_alert(&h, 2).await, "{bad}");
+        assert!(feeds_then_alert(&h, 1).await, "{bad}");
+        *reply.lock().unwrap() =
+            ok_body(r#"<error code="201" description="Incorrect parameter"/>"#);
+        assert!(
+            !feeds_then_alert(&h, 1).await,
+            "one query refused: it works"
+        );
+    }
+    h.finish().await;
+}
+
+/// What Prowlarr answers for `why`, with the header it sends along.
+fn prowlarr_429(why: &str) -> Reply {
+    let body = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<error code=\"429\" description=\"{why}\" />"
+    );
+    (429, vec![("retry-after", "60".into())], body.into_bytes())
+}
+
+const SET_ASIDE: &str = "Indexer is disabled till 01/02/2027 14:03:11 due to recent failures.";
+const QUERY_LIMIT: &str =
+    "User configurable Indexer Query Limit of 100 in last 24 hour(s) reached.";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_tracker_prowlarr_set_aside_is_an_outage() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let (_, reply, _tracker) = failing_indexer(&h).await;
+    *reply.lock().unwrap() = prowlarr_429(QUERY_LIMIT);
+    assert!(!feeds_then_alert(&h, 4).await, "its limit is no failure");
+    *reply.lock().unwrap() = prowlarr_429(SET_ASIDE);
+    assert!(!feeds_then_alert(&h, 2).await);
+    assert!(feeds_then_alert(&h, 2).await);
+    let cooldown = r#"SELECT count(*) FROM "indexer_throttle" WHERE "cooldownReason" = 'rate-limit' AND "cooldownUntil" > now()"#;
+    assert_eq!(
+        scalar_i64(&mut plugin_db(&h).await, cooldown).await,
+        1,
+        "the wait it asked for is kept"
+    );
+    *reply.lock().unwrap() = ok_body(EMPTY_FEED);
+    assert!(!feeds_then_alert(&h, 1).await);
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn failed_searches_add_up_to_an_outage() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let (_, reply, tracker) = failing_indexer(&h).await;
+    let path = format!("/{}/releases", add_movie(&h, "Some Movie").await);
+    let search = async |answer: Reply| {
+        *reply.lock().unwrap() = answer;
+        end_cooldown(&h).await;
+        let before = tracker.hits().len();
+        h.proxy("GET", &path, None).await;
+        assert!(tracker.hits().len() > before, "the search reached it");
+        feeds_then_alert(&h, 0).await
+    };
+    for bad in [
+        (502, vec![], vec![]),
+        prowlarr_429(SET_ASIDE),
+        ok_body(BAD_KEY),
+    ] {
+        assert!(!search(bad.clone()).await);
+        assert!(!search(bad.clone()).await);
+        assert!(search(bad).await);
+        assert!(!search((429, vec![], vec![])).await, "a plain limit");
+        assert!(!search(ok_body(EMPTY_FEED)).await);
+    }
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn refused_caps_add_up_to_an_outage() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let (id, reply, _tracker) = failing_indexer(&h).await;
+    *reply.lock().unwrap() = ok_body(BAD_KEY);
+    for n in 1..=3 {
+        end_cooldown(&h).await;
+        h.scheduled(&format!("caps:{id}"), "null", 1).await.unwrap();
+        assert_eq!(feeds_then_alert(&h, 0).await, n == 3, "probe {n}");
+    }
+    *reply.lock().unwrap() = ok_body(CAPS);
+    end_cooldown(&h).await;
+    h.scheduled(&format!("caps:{id}"), "null", 1).await.unwrap();
+    assert!(!feeds_then_alert(&h, 0).await, "the caps are back");
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn only_the_indexers_queried_automatically_count() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let (a, _, _tracker) = failing_indexer(&h).await;
+    let mut db = plugin_db(&h).await;
+    let b = add_indexer(&mut db, "b", json!({})).await;
+    assert!(!feeds_then_alert(&h, 3).await, "b never failed");
+    let set = |id: i64, what: &str| format!(r#"UPDATE "indexers" SET {what} WHERE "id" = {id}"#);
+    exec(
+        &mut db,
+        set(b, r#""enableRss" = false, "enableSearch" = false"#),
+    )
+    .await;
+    assert!(feeds_then_alert(&h, 0).await, "b is for manual searches");
+    exec(&mut db, set(b, r#""enableSearch" = true"#)).await;
+    assert!(!feeds_then_alert(&h, 0).await, "b is searched again");
+    exec(&mut db, set(b, r#""enabled" = false"#)).await;
+    assert!(feeds_then_alert(&h, 0).await, "b is disabled");
+    exec(
+        &mut db,
+        set(a, r#""enableRss" = false, "enableSearch" = false"#),
+    )
+    .await;
+    assert!(!feeds_then_alert(&h, 0).await, "none is queried by itself");
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_burst_of_failures_counts_once() {
+    let Some(h) = Harness::start(setup()).await else {
+        return;
+    };
+    let mut db = plugin_db(&h).await;
+    let id = add_indexer(&mut db, "a", json!({})).await;
+    exec(
+        &mut db,
+        format!(
+            r#"INSERT INTO "indexer_throttle" ("indexerId") VALUES ({id}) ON CONFLICT DO NOTHING"#
+        ),
+    )
+    .await;
+    for _ in 0..5 {
+        sqlx::query(sql::FAILING)
+            .bind(id as i32)
+            .execute(&mut db)
+            .await
+            .unwrap();
+    }
+    let count = r#"SELECT "outageCount"::int8 FROM "indexer_throttle""#;
+    assert_eq!(scalar_i64(&mut db, count).await, 1);
+    h.finish().await;
 }

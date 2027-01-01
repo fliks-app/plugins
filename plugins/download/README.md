@@ -60,6 +60,10 @@ tracker that rate-limits you is not hammered.
 **A failing tracker steps aside.** Repeated failures put a tracker in a cooldown instead of
 blocking every search behind it. You can see and clear cooldowns from the indexers page.
 
+**You are told when it cannot work.** When every indexer used for RSS or automatic searches keeps
+failing, or a download client has not answered for five minutes, the admins get one notification, and
+another when it is back. The same problem shows on the admin dashboard meanwhile. Turn it off in *Settings → Torrent manager → General*.
+
 **Some trackers advertise more than they support.** The plugin asks each tracker what searches it
 handles, and if a typed search is refused it falls back to a plain text search and remembers that
 for next time.

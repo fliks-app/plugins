@@ -282,6 +282,33 @@ pub fn parse_items(xml: &str, ix: &IndexerRow) -> Vec<Release> {
 static ERROR_TAG: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)<error\s+code="));
 static DESCRIPTION: LazyLock<Regex> = LazyLock::new(|| re(r#"(?i)description="([^"]*)""#));
 static CAPS_TAG: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)<caps"));
+static FEED_TAG: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)<(?:rss|channel)\b"));
+static ERROR_CODE: LazyLock<Regex> = LazyLock::new(|| re(r#"(?i)<error\s+code=["']?(\d{1,4})"#));
+
+fn error_code(body: &str) -> Option<u16> {
+    ERROR_CODE.captures(body)?[1].parse().ok()
+}
+
+/// Whether a 200 to a feed or a search comes from a working indexer. A refused account (1xx), its own
+/// fault (9xx) or a page that is no feed does not; an error about the query or a limit does.
+pub fn working(body: &str) -> bool {
+    if ERROR_TAG.is_match(body) {
+        !matches!(error_code(body), Some(100..200 | 900..1000))
+    } else {
+        FEED_TAG.is_match(body)
+    }
+}
+
+/// A request or download limit: the one error a working indexer gives to `t=caps`.
+fn limited(body: &str) -> bool {
+    matches!(error_code(body), Some(429 | 500 | 501))
+}
+
+/// Prowlarr: "Indexer is disabled till <local date> due to recent failures." Its own limits are 429s
+/// too, worded otherwise; a tracker that limits Prowlarr's rate is set aside with this same text.
+fn set_aside(body: &str) -> bool {
+    torznab_error(body).is_some_and(|d| d.contains("due to recent failures"))
+}
 
 /// A Torznab error is a 200 with `<error>`; it reads like an empty answer otherwise.
 pub fn torznab_error(body: &str) -> Option<String> {
@@ -416,6 +443,8 @@ pub enum FetchError {
     Status {
         status: u16,
         retry_after: Option<String>,
+        /// A 429 by which Prowlarr sets aside a tracker that fails, not a rate limit.
+        set_aside: bool,
     },
     Transport(String),
 }
@@ -426,6 +455,29 @@ impl FetchError {
             FetchError::Status { status, .. } => format!("HTTP {status}"),
             FetchError::Transport(m) => m.clone(),
         }
+    }
+
+    fn limited(&self) -> bool {
+        matches!(
+            self,
+            FetchError::Status {
+                status: 429,
+                set_aside: false,
+                ..
+            }
+        )
+    }
+
+    /// The indexer works: it limits its rate, or turns this one query down.
+    fn working(&self) -> bool {
+        self.limited()
+            || matches!(
+                self,
+                FetchError::Status {
+                    status: 400 | 422,
+                    ..
+                }
+            )
     }
 }
 
@@ -438,6 +490,7 @@ async fn fetch_ok(url: &str, timeout: Duration) -> Result<String, FetchError> {
         return Err(FetchError::Status {
             status: r.status,
             retry_after: r.header("retry-after"),
+            set_aside: r.status == 429 && set_aside(&r.text()),
         });
     }
     Ok(r.text())
@@ -447,6 +500,7 @@ fn on_failure(ix: &IndexerRow, e: &FetchError) {
     if let FetchError::Status {
         status: 429 | 503,
         retry_after,
+        ..
     } = e
     {
         throttle::set_retry_after(ix, retry_after.as_deref());
@@ -505,6 +559,7 @@ pub async fn refresh_caps(ix: &mut IndexerRow, round: Round) -> Result<(), Lapse
     let body = match res {
         Ok(b) => b,
         Err(e) => {
+            throttle::note(ix, e.limited());
             on_failure(ix, &e);
             warn!("[{}] caps fetch failed: {}", ix.name, e.message());
             return Ok(());
@@ -513,10 +568,12 @@ pub async fn refresh_caps(ix: &mut IndexerRow, round: Round) -> Result<(), Lapse
     // Any web page answers 200: read as caps, it would be an indexer that never finds anything.
     let not_caps = || (!CAPS_TAG.is_match(&body)).then(|| "not a Torznab indexer".to_owned());
     if let Some(err) = torznab_error(&body).or_else(not_caps) {
+        throttle::note(ix, limited(&body));
         throttle::notify_failure(ix, &err);
         warn!("[{}] caps refused: {err}", ix.name);
         return Ok(());
     }
+    throttle::note(ix, true);
     let c = parse_caps(&body);
     let show = |p: &Option<String>| p.clone().unwrap_or_else(|| "null".into());
     info!(
@@ -608,6 +665,7 @@ async fn exec_search(
     let start = Instant::now();
     match throttle::run(ix, round.budget, round.fetch_timeout, |t| fetch_ok(url, t)).await? {
         Ok(body) => {
+            throttle::note(ix, working(&body));
             if let Some(msg) = torznab_error(&body) {
                 record(ix, query_type, start, 0, Some(&msg));
                 warn!("[{}] {query} → {msg}", ix.name);
@@ -624,6 +682,7 @@ async fn exec_search(
             Ok(Ok(results))
         }
         Err(e) => {
+            throttle::note(ix, e.working());
             on_failure(ix, &e);
             let msg = e.message();
             record(ix, query_type, start, 0, Some(&msg));
@@ -708,11 +767,13 @@ pub async fn rss(ix: &IndexerRow, budget: Budget) -> Result<Vec<Release>, Lapsed
     let start = Instant::now();
     match throttle::run(ix, budget, Duration::from_secs(60), |t| fetch_ok(&url, t)).await? {
         Ok(body) => {
+            throttle::note(ix, working(&body));
             let results = parse_items(&body, ix);
             record(ix, "rss", start, results.len(), None);
             Ok(results)
         }
         Err(e) => {
+            throttle::note(ix, e.working());
             on_failure(ix, &e);
             record(ix, "rss", start, 0, Some(&e.message()));
             warn!("RSS sync failed for \"{}\": {}", ix.name, e.message());

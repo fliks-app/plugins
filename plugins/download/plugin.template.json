@@ -2,7 +2,7 @@
   "id": "fliks.download",
   "pluginApi": 3,
   "name": "Torrent manager",
-  "fliks": ">=7.5.0 <8.0.0",
+  "fliks": ">=7.10.0 <8.0.0",
   "author": "Fliks",
   "description": "Torrent search on Torznab indexers, torrent client management and the acquisition grab pipeline for Fliks.",
   "license": "AGPL-3.0-or-later",
@@ -363,6 +363,12 @@
             "default": false
           },
           {
+            "key": "alert_when_down",
+            "type": "toggle",
+            "labelKey": "download.config.general.alert_when_down",
+            "default": true
+          },
+          {
             "key": "search_budget_seconds",
             "type": "number",
             "labelKey": "download.config.general.search_budget_seconds",
@@ -575,6 +581,9 @@
   },
   "i18n": {
     "en": {
+      "download.config.general.alert_when_down": "Alert admins when all indexers or a download client are down",
+      "download.alerts.client_down": "Download client {{name}} is unavailable",
+      "download.alerts.indexers_down": "All indexers are unavailable",
       "download.config.general.subtitle": "Grab and import behaviour.",
       "download.config.indexers.subtitle": "Torznab trackers queried when searching for a release.",
       "download.config.download_clients.subtitle": "Clients a grabbed release is sent to.",
@@ -712,6 +721,9 @@
       "download.config.download_clients.labels.delete_confirm": "Delete this download client?"
     },
     "fr": {
+      "download.config.general.alert_when_down": "Prévenir les admins quand tous les indexeurs ou un client de téléchargement sont en panne",
+      "download.alerts.client_down": "Le client de téléchargement {{name}} est indisponible",
+      "download.alerts.indexers_down": "Tous les indexeurs sont indisponibles",
       "download.description": "Recherche de torrents sur les indexeurs Torznab, gestion des clients torrent et chaîne d'acquisition de Fliks.",
       "download.config.general.subtitle": "Comportement de récupération et d'import.",
       "download.config.indexers.subtitle": "Trackers Torznab interrogés lors d'une recherche de release.",
@@ -850,15 +862,27 @@
       "download.config.download_clients.labels.delete_confirm": "Supprimer ce client de téléchargement ?"
     },
     "de": {
+      "download.config.general.alert_when_down": "Admins warnen, wenn alle Indexer oder ein Download-Client ausfallen",
+      "download.alerts.client_down": "Der Download-Client {{name}} ist nicht erreichbar",
+      "download.alerts.indexers_down": "Kein Indexer ist erreichbar",
       "download.description": "Torrent-Suche auf Torznab-Indexern, Verwaltung der Torrent-Clients und die Beschaffungskette von Fliks."
     },
     "es": {
+      "download.config.general.alert_when_down": "Avisar a los administradores si fallan todos los indexadores o un cliente de descargas",
+      "download.alerts.client_down": "El cliente de descargas {{name}} no está disponible",
+      "download.alerts.indexers_down": "Ningún indexador está disponible",
       "download.description": "Búsqueda de torrents en indexadores Torznab, gestión de clientes torrent y cadena de adquisición de Fliks."
     },
     "it": {
+      "download.config.general.alert_when_down": "Avvisa gli amministratori se tutti gli indicizzatori o un client di download non funzionano",
+      "download.alerts.client_down": "Il client di download {{name}} non è disponibile",
+      "download.alerts.indexers_down": "Nessun indicizzatore è disponibile",
       "download.description": "Ricerca di torrent sugli indicizzatori Torznab, gestione dei client torrent e catena di acquisizione di Fliks."
     },
     "pt": {
+      "download.config.general.alert_when_down": "Avisar os administradores se todos os indexadores ou um cliente de transferências falharem",
+      "download.alerts.client_down": "O cliente de transferências {{name}} está indisponível",
+      "download.alerts.indexers_down": "Nenhum indexador está disponível",
       "download.description": "Pesquisa de torrents em indexadores Torznab, gestão de clientes torrent e cadeia de aquisição do Fliks."
     }
   }
