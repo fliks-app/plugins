@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.7.0](https://github.com/fliks-app/plugins/compare/download-v3.6.0...download-v3.7.0) (2027-01-02)
+
+
+### Features
+
+* **download:** warn when an indexer address covers every indexer ([#349](https://github.com/fliks-app/plugins/issues/349)) ([71ccdc2](https://github.com/fliks-app/plugins/commit/71ccdc2bd5a11f963410dbf9f26f2a185b8f5b16))
+
+
+### Bug Fixes
+
+* **download:** report an unreachable client and a wrong indexer address ([#346](https://github.com/fliks-app/plugins/issues/346)) ([d588d88](https://github.com/fliks-app/plugins/commit/d588d88dc582016fc2fd8f2a1048e58127b7c794))
+
 ## [3.6.0](https://github.com/fliks-app/plugins/compare/download-v3.5.1...download-v3.6.0) (2026-12-27)
 
 
