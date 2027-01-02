@@ -682,6 +682,9 @@ pub fn test_connection(base_url: &str, api_key: &str) -> serde_json::Value {
                 v
             } else if !CAPS_TAG.is_match(&body) {
                 json!({ "ok": false, "messageKey": "download.indexers.test.unexpected_response" })
+            } else if base.to_ascii_lowercase().contains("/indexers/all/") {
+                // Jackett's feed of every indexer at once.
+                json!({ "ok": true, "warning": true, "messageKey": "download.indexers.test.ok_all" })
             } else {
                 json!({ "ok": true, "messageKey": "download.indexers.test.ok" })
             }
