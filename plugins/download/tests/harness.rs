@@ -905,6 +905,22 @@ async fn an_indexer_save_probes_its_caps_once() {
     assert_eq!(tz.hits_to("/v2/api?t=caps&apikey=k").len(), 1);
     let sources = h.st.plugins.pickers.sources_of(&h.id);
     assert_eq!(sources.len(), 1, "the sources follow the learnt caps");
+    for (name, expected) in [
+        (
+            "all",
+            json!({ "ok": true, "warning": true, "messageKey": "download.indexers.test.ok_all" }),
+        ),
+        (
+            "one",
+            json!({ "ok": true, "messageKey": "download.indexers.test.ok" }),
+        ),
+    ] {
+        let url = format!("http://torznab.test/api/v2.0/indexers/{name}/results/torznab/");
+        let b =
+            json!({ "implementation": "torznab", "settings": { "baseUrl": url, "apiKey": "k" } });
+        let r = h.proxy("POST", "/indexers/test-connection", Some(&b)).await;
+        assert_eq!(body(&r), expected);
+    }
     let listed = body(&h.proxy("GET", "/indexers", None).await);
     assert_ne!(
         listed[0]["settings"]["apiKey"],
