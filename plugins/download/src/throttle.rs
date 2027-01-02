@@ -85,6 +85,20 @@ SELECT (count(*) FILTER (WHERE had))::int AS "cleared" FROM upd"#;
   to_char("cooldownUntil" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "untilIso",
   "cooldownFailureCount" AS "failureCount", "cooldownDetail" AS "detail"
   FROM "indexer_throttle" WHERE "cooldownUntil" > now()"#;
+
+    /// Whether the indexer works, apart from the ladder, which paces a rate limit or a refused query too.
+    /// Failures under a minute apart count once: a burst during a restart is not an outage.
+    pub const FAILING: &str = r#"UPDATE "indexer_throttle"
+   SET "outageCount" = "outageCount" + 1, "outageAt" = now()
+ WHERE "indexerId" = $1 AND ("outageAt" IS NULL OR "outageAt" <= now() - interval '1 minute')"#;
+
+    pub const WORKING: &str = r#"UPDATE "indexer_throttle" SET "outageCount" = 0, "outageAt" = NULL
+ WHERE "indexerId" = $1 AND "outageAt" IS NOT NULL"#;
+
+    /// Only the indexers queried without anyone asking: nothing would tell the others are back.
+    pub const ALL_DOWN: &str = r#"SELECT COALESCE(bool_and(COALESCE(t."outageCount", 0) >= 3), false) AS "down"
+  FROM "indexers" i LEFT JOIN "indexer_throttle" t ON t."indexerId" = i."id"
+ WHERE i."enabled" AND (i."enableRss" OR i."enableSearch")"#;
 }
 
 /// How long a slot is held at most: the spacing, the request itself and a margin.
@@ -307,6 +321,23 @@ pub struct Cooldown {
 
 pub fn cooldowns() -> R<Vec<Cooldown>> {
     query(sql::COOLDOWNS, &[])
+}
+
+/// Records whether the answer to a request shows a working indexer.
+pub fn note(ix: &IndexerRow, working: bool) {
+    let sql = if working { sql::WORKING } else { sql::FAILING };
+    if let Err(e) = exec(sql, &[int(ix.id)]) {
+        warn!("[{}] outage not recorded: {e}", ix.name);
+    }
+}
+
+/// Every indexer Fliks queries by itself keeps failing; false when there is none.
+pub fn all_down() -> R<bool> {
+    #[derive(Deserialize)]
+    struct D {
+        down: bool,
+    }
+    Ok(first::<D>(sql::ALL_DOWN, &[])?.is_some_and(|d| d.down))
 }
 
 /// Drops indexers serving a cooldown from a fan-out, so a cooling one never stalls it.

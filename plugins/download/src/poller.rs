@@ -1,5 +1,6 @@
 //! `ImportCompleted`, `FollowTransfers`, `CleanStalled`, `CleanSeeded` and the queue snapshot they report to the core.
 
+use crate::alerts;
 use crate::client::{self, Torrent, TorrentFile};
 use crate::config;
 use crate::db::{
@@ -95,19 +96,21 @@ pub struct Held {
     pub t: Torrent,
 }
 
-/// Every enabled client's torrents, with whether all of them answered.
-pub fn fetch_all() -> R<(Vec<Held>, bool)> {
+/// Every enabled client's torrents, and the clients that did not answer.
+pub fn fetch_all() -> R<(Vec<Held>, Vec<i64>)> {
     let mut out = vec![];
-    let mut all_ok = true;
+    let mut silent = vec![];
     for c in clients::list_enabled()?
         .into_iter()
         .filter(client::supports)
     {
         let (ok, ts) = client::torrents(&c);
-        all_ok &= ok;
+        if !ok {
+            silent.push(c.id);
+        }
         out.extend(ts.into_iter().map(|t| Held { client_id: c.id, t }));
     }
-    Ok((out, all_ok))
+    Ok((out, silent))
 }
 
 // --- matching torrents to history rows -------------------------------------------------------
@@ -531,15 +534,17 @@ pub fn poll() -> R<()> {
         if match_due {
             warn!("Import: no enabled download client found");
         }
+        alerts::report(&[], &[]);
         return publish_queue(&[]);
     }
-    let (all, all_ok) = fetch_all()?;
+    let (all, silent) = fetch_all()?;
+    alerts::report(&enabled, &silent);
     if match_due {
         auto_match(&all)?;
     }
     let mut grabbed = history::by_statuses(&["grabbed", "failed", "import_failed", "warning"])?;
     let importing = history::by_statuses(&["importing"])?;
-    if all_ok {
+    if silent.is_empty() {
         reconcile(&all, &grabbed, &importing)?;
     }
     if let Err(e) = publish_queue(&all) {

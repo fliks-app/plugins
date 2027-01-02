@@ -280,7 +280,7 @@ fn template_matches_the_published_manifest() {
         ),
         (
             &json!(3),
-            &json!(">=7.5.0 <8.0.0"),
+            &json!(">=7.10.0 <8.0.0"),
             &json!("wasm"),
             &json!({ "internal": true })
         )
@@ -389,6 +389,12 @@ fn template_matches_the_published_manifest() {
             if j["name"] == "ImportCompleted" {
                 j.as_object_mut().unwrap().remove("cron");
             }
+        }
+    }
+    // Added since: the alert of a service that is down.
+    for page in new["ui"]["configPages"].as_array_mut().unwrap() {
+        if let Some(fields) = page.get_mut("fields").and_then(Value::as_array_mut) {
+            fields.retain(|f| f["key"] != "alert_when_down");
         }
     }
     for page in old["ui"]["configPages"].as_array_mut().unwrap() {

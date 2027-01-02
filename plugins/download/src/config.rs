@@ -25,6 +25,11 @@ pub fn auto_acquisition_paused(job: &str) -> Result<bool, String> {
     Ok(paused)
 }
 
+/// On unless the admin turned it off.
+pub fn alert_when_down() -> bool {
+    value(&get(&["alert_when_down"]), "alert_when_down").as_deref() != Some("false")
+}
+
 pub const DEFAULT_SEARCH_BUDGET_MS: u64 = 30_000;
 
 pub fn search_budget_ms_of(raw: Option<&str>) -> u64 {
