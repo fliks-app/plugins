@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.8.0](https://github.com/fliks-app/plugins/compare/download-v3.7.0...download-v3.8.0) (2027-01-02)
+
+
+### Features
+
+* **download:** alert admins when indexers or a client are down ([#347](https://github.com/fliks-app/plugins/issues/347)) ([587c521](https://github.com/fliks-app/plugins/commit/587c521dc088bd0e81fdbe5006f4b4e18b4acc7a))
+
 ## [3.7.0](https://github.com/fliks-app/plugins/compare/download-v3.6.0...download-v3.7.0) (2027-01-02)
 
 
